@@ -42,6 +42,8 @@ Private mRotationPointY As Long
 
 Private mLocked As Boolean
 
+Private mChildren As Collection
+
 'Private mRefresh As Boolean ' function
 
 ' public mouseDown events for an object of this class
@@ -50,40 +52,9 @@ Public Event MouseMove(Button As Integer, Shift As Integer, x As Single, y As Si
 Public Event MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
 
 
-Implements IVisual
+'Implements IVisual
 
 Private m_Base As clsVisualBase
-
-
-Public Sub AddChild(ByVal child As IVisual)
-    m_Base.AddChild child
-End Sub
-
-Public Property Let x(ByVal v As Long): m_Base.x = v: End Property
-Public Property Let y(ByVal v As Long): m_Base.y = v: End Property
-
-'========================
-' Interface forwarding
-'========================
-Private Sub IVisual_Render(ByVal hdc As Long)
-    m_Base.Render hdc
-End Sub
-
-Private Function IVisual_GetAbsoluteX() As Long
-    IVisual_GetAbsoluteX = m_Base.GetAbsoluteX
-End Function
-
-Private Function IVisual_GetAbsoluteY() As Long
-    IVisual_GetAbsoluteY = m_Base.GetAbsoluteY
-End Function
-
-Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
-    Set IVisual_HitTest = m_Base.HitTest(x, y)
-End Function
-
-Private Sub IVisual_MouseDown(Button As Integer, Shift As Integer, x As Long, y As Long)
-    Debug.Print "Form received click"
-End Sub
 
 
 '---------------------------------------------------------------------------------------
@@ -109,7 +80,9 @@ Private Sub Class_Initialize()
      mRotate = 0
      mTooltip = vbNullString
      
-         Set m_Base = New clsVisualBase
+    Set m_Base = New clsVisualBase
+    
+    Set mChildren = New Collection
 
     On Error GoTo 0
     Exit Sub
@@ -118,6 +91,62 @@ Class_Initialize_Error:
 
      MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Class_Initialize of Class Module clsWidgetForm"
 End Sub
+
+Public Sub AddChild(ByVal child As Object)
+    mChildren.Add child
+    Set child.Parent = Me
+End Sub
+
+Public Sub RemoveChild(ByVal child As Object)
+    Dim i As Long
+    For i = mChildren.Count To 1 Step -1
+        If mChildren(i) Is child Then
+            mChildren.Remove i
+            Exit For
+        End If
+    Next
+End Sub
+
+Public Sub Render(ByVal g As Object)
+    If Not mVisible Then Exit Sub
+    
+    Dim child As Object
+    For Each child In mChildren
+        child.Render g
+    Next
+End Sub
+
+'Public Sub AddChild(ByVal child As IVisual)
+'    m_Base.AddChild child
+'End Sub
+
+Public Property Let x(ByVal v As Long): m_Base.x = v: End Property
+Public Property Let y(ByVal v As Long): m_Base.y = v: End Property
+
+''========================
+'' Interface forwarding
+''========================
+'Private Sub IVisual_Render(ByVal hdc As Long)
+'    m_Base.Render hdc
+'End Sub
+'
+'Private Function IVisual_GetAbsoluteX() As Long
+'    IVisual_GetAbsoluteX = m_Base.GetAbsoluteX
+'End Function
+'
+'Private Function IVisual_GetAbsoluteY() As Long
+'    IVisual_GetAbsoluteY = m_Base.GetAbsoluteY
+'End Function
+'
+'Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
+'    Set IVisual_HitTest = m_Base.HitTest(x, y)
+'End Function
+'
+'Private Sub IVisual_MouseDown(Button As Integer, Shift As Integer, x As Long, y As Long)
+'    Debug.Print "Form received click"
+'End Sub
+
+
 
 
 '---------------------------------------------------------------------------------------

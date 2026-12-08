@@ -12,6 +12,8 @@ Attribute VB_Creatable = True
 Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 Option Explicit
+
+'Any class implementing IDockRenderer must provide all three methods with matching signatures.
 Implements IVisual
 
 Private m_X As Long
@@ -29,9 +31,19 @@ Private Sub Class_Initialize()
     m_Visible = True
 End Sub
 
+
+
 '========================
 ' Properties
 '========================
+Private Property Get IVisual_Parent() As IVisual
+    Set IVisual_Parent = m_Parent
+End Property
+
+Private Property Set IVisual_Parent(ByVal Value As IVisual)
+    Set m_Parent = Value
+End Property
+
 Public Property Get x() As Long
     x = m_X
 End Property
@@ -183,4 +195,3 @@ Private Sub IVisual_MouseDown(Button As Integer, Shift As Integer, x As Long, y 
         m_Parent.MouseDown Button, Shift, x, y
     End If
 End Sub
-

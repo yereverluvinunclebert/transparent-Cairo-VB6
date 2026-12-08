@@ -18,11 +18,9 @@ Module=mGDIPImageList; mGDIPImageList.bas
 Module=modWindowAPI; modWindowAPI.bas
 Module=modOther; modOther.bas
 RelatedDoc=buglist.txt
-<<<<<<< Updated upstream
-=======
 Class=IVisual; IVisual.cls
 Class=clsVisualBase; clsVisualBase.cls
->>>>>>> Stashed changes
+Class=clsImage; clsImage.cls
 Startup="Form1"
 HelpFile=""
 Title="Transparent-Cairo-VB6"
@@ -33,11 +31,7 @@ HelpContextID="0"
 CompatibleMode="0"
 MajorVer=0
 MinorVer=0
-<<<<<<< Updated upstream
-RevisionVer=780
-=======
-RevisionVer=783
->>>>>>> Stashed changes
+RevisionVer=791
 AutoIncrementVer=1
 ServerSupportFiles=0
 VersionCompanyName="Microsoft"

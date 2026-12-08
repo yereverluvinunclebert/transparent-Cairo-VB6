@@ -20,7 +20,8 @@ Attribute VB_Exposed = False
 
 Option Explicit
 
-Public Parent As IVisual
+Public Property Set Parent(ByVal Value As IVisual)
+End Property
 
 Public Function GetAbsoluteX() As Long
 End Function
