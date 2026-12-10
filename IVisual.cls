@@ -15,25 +15,33 @@ Attribute VB_Exposed = False
 ' Module    : IVisual
 ' Author    : beededea
 ' Date      : 07/04/2026
-' Purpose   :
+' Purpose   : Defines the Base Visual Object interface class. A shared abstraction for anything drawable.
+' clswidgetForm and clsWidgetImage use the same
 '---------------------------------------------------------------------------------------
 
 Option Explicit
 
+Public Property Get Parent() As IVisual
+End Property
 Public Property Set Parent(ByVal Value As IVisual)
 End Property
-
+Public Property Get EffectiveVisible() As Boolean
+End Property
+Public Property Get EffectiveEnabled() As Boolean
+End Property
+Public Property Get EffectiveOpacity() As Double
+End Property
 Public Function GetAbsoluteX() As Long
 End Function
-
 Public Function GetAbsoluteY() As Long
 End Function
-
 Public Sub Render(ByVal hdc As Long)
 End Sub
-
 Public Function HitTest(ByVal x As Long, ByVal y As Long) As IVisual
 End Function
-
 Public Sub MouseDown(Button As Integer, Shift As Integer, x As Long, y As Long)
+End Sub
+Public Sub MouseMove(Button As Integer, Shift As Integer, x As Long, y As Long)
+End Sub
+Public Sub MouseUp(Button As Integer, Shift As Integer, x As Long, y As Long)
 End Sub

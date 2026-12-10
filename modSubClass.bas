@@ -3,7 +3,7 @@ Attribute VB_Name = "modSubClass"
 ' Module    : modSubClass
 ' Author    : beededea
 ' Date      : 27/03/2026
-' Purpose   : This module sub classes Form1 to intercept mouse-move and mouse-down messages, performs hit-tests and raises events.
+' Purpose   : This module sub classes baseForm to intercept mouse-move and mouse-down messages, performs hit-tests and raises events.
 '---------------------------------------------------------------------------------------
 
 Option Explicit

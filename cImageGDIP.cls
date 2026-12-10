@@ -28,7 +28,7 @@ Option Explicit
 
 Private mLeft As Long
 Private mTop As Long
-Private mHeight As Long
+Private m_Height As Long
 Private mWidth As Long
 Private mIndex As Integer
 Private mOpacity As Integer
@@ -68,7 +68,7 @@ Private Sub Class_Initialize()
 
      mLeft = 0
      mTop = 0
-     mHeight = 0
+     m_Height = 0
      mWidth = 0
      mIndex = 0
      mOpacity = 100
@@ -102,7 +102,7 @@ Private Sub Class_Terminate()
     Call UnlockBitmap
       
     ' The GDIP graphics are now deleted
-    Call GdipDeleteGraphics(Bitmap)
+    Call GdipDeleteGraphics(bitmap)
     Call GdipDeleteGraphics(mBitmap)
     
     On Error GoTo 0
@@ -119,10 +119,10 @@ End Sub
 ' Purpose   : property to store an index that may be useful (not a control array)
 '---------------------------------------------------------------------------------------
 '
-Public Property Get Index() As Integer
+Public Property Get index() As Integer
    On Error GoTo IndexGet_Error
 
-   Index = mIndex
+   index = mIndex
 
    On Error GoTo 0
    Exit Property
@@ -138,7 +138,7 @@ End Property
 ' Purpose   :
 '---------------------------------------------------------------------------------------
 '
-Public Property Let Index(ByVal newValue As Integer)
+Public Property Let index(ByVal newValue As Integer)
    On Error GoTo IndexLet_Error
 
     If mIndex <> newValue Then mIndex = newValue Else Exit Property
@@ -308,7 +308,7 @@ End Property
 Public Property Get Height() As Long
    On Error GoTo HeightGet_Error
 
-   Height = mHeight
+   Height = m_Height
 
    On Error GoTo 0
    Exit Property
@@ -327,9 +327,9 @@ End Property
 Public Property Let Height(ByVal newValue As Long)
    On Error GoTo HeightLet_Error
 
-    If mHeight <> newValue Then mHeight = newValue Else Exit Property
+    If m_Height <> newValue Then m_Height = newValue Else Exit Property
     
-    If mHeight = True Then
+    If m_Height = True Then
     
     Else
     
@@ -684,10 +684,10 @@ End Property
 ' Purpose   : The bitmap is the data that comprises the PNG image converted using GDI+
 '---------------------------------------------------------------------------------------
 '
-Public Property Get Bitmap() As Long
+Public Property Get bitmap() As Long
    On Error GoTo BitmapGet_Error
 
-   Bitmap = mBitmap
+   bitmap = mBitmap
 
    On Error GoTo 0
    Exit Property
@@ -703,7 +703,7 @@ End Property
 ' Purpose   : The bitmap is the data that comprises the PNG image converted using GDI+
 '---------------------------------------------------------------------------------------
 '
-Public Property Let Bitmap(ByVal newValue As Long)
+Public Property Let bitmap(ByVal newValue As Long)
    On Error GoTo BitmapLet_Error
 
     If mBitmap <> newValue Then mBitmap = newValue Else Exit Property
@@ -938,7 +938,7 @@ Public Function HitTest(ByVal x As Long, ByVal y As Long) As Boolean
     ' Compare against the image bounds
      
     If x < mLeft Or x > mLeft + mWidth Then Exit Function
-    If y < mTop Or y > mTop + mHeight Then Exit Function
+    If y < mTop Or y > mTop + m_Height Then Exit Function
     
     lx = x - mLeft
     ly = y - mTop
@@ -1063,7 +1063,7 @@ Public Sub LockBitmap()
     rct.Left = 0
     rct.Top = 0
     rct.Right = mWidth
-    rct.Bottom = mHeight
+    rct.Bottom = m_Height
     
     ' GdipBitmapLockBits gives you direct memory access to a bitmap’s pixel buffer
     ' use GDIP to lock the bitmap that comprises the image, obtain Scan0 and Stride values used to determine Alpha transparency levels
@@ -1129,7 +1129,7 @@ Private Function GetAlphaAt(ByVal x As Long, ByVal y As Long) As Byte
     On Error GoTo GetAlphaAt_Error
 
     If x < 0 Or y < 0 Then Exit Function
-    If x >= mWidth Or y >= mHeight Then Exit Function
+    If x >= mWidth Or y >= m_Height Then Exit Function
     
     ' obtain a value using the pointer and stride to determine the location and structure of the memory location that holds the alpha transparency at that location
     ptr = mScan0 + (y * mStride) + (x * 4)
@@ -1159,7 +1159,7 @@ Private Sub Paint()
     On Error GoTo W_Paint_Error
         
     'draws the selected image bitmap onto the GDIP full screen
-    Call GdipDrawImageRectI(gdipFullScreenBitmap, mBitmap, mLeft, mTop, mWidth, mHeight)
+    Call GdipDrawImageRectI(gdipFullScreenBitmap, mBitmap, mLeft, mTop, mWidth, m_Height)
     
    On Error GoTo 0
    Exit Sub

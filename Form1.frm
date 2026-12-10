@@ -1,5 +1,5 @@
 VERSION 5.00
-Begin VB.Form Form1 
+Begin VB.Form baseForm 
    BorderStyle     =   0  'None
    ClientHeight    =   3135
    ClientLeft      =   0
@@ -20,30 +20,30 @@ Begin VB.Form Form1
       Width           =   2145
    End
 End
-Attribute VB_Name = "Form1"
+Attribute VB_Name = "baseForm"
 Attribute VB_GlobalNameSpace = False
 Attribute VB_Creatable = False
 Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = False
 '---------------------------------------------------------------------------------------
-' Module    : Form1
+' Module    : baseForm
 ' Author    : beededea
 ' Date      : 29/03/2026
 ' Purpose   :
 '---------------------------------------------------------------------------------------
 
-' form1.form_load         The main program entry point
+' baseForm.form_load         The main program entry point
 
 ' Main program classes & modules:
-'   Form1                 The main VB6 form that provides the main program entry point. Invisible and used solely as a code holder for some routines.
+'   baseForm                 The main VB6 form that provides the main program entry point. Invisible and used solely as a code holder for some routines.
 '   cImageGDIP            The main class that provides the image properties, hit testing and raising events, uses GDI+ to paint.
 '   cImageEventHost       Eventhost bridge class to capture/enable withEvents for all the images of type cImageGDIP within the collection.
 '   MenuForm              Not visible at runtime, provides a right click menu to the main form.
 '   modAPIDeclarations    Module containing all the API declarations specific to this program not already declared elsewhere.
 '   modMain               This module, containing useful public routines used by this program
-'   modSubClass           This module sub classes Form1 to intercept mouse-move and mouse-down messages, performs hit-tests and raises events.
+'   modSubClass           This module sub classes baseForm to intercept mouse-move and mouse-down messages, performs hit-tests and raises events.
 '   modWindowAPI          Module that may provide a user-created window rather than a VB6 form (currently unused).
-'   clsWidgetForm           Parent form for the
+'   clsWidgetForm         Parent form for the
 
 ' Supporting classes & modules:
 '   cGdipImageList        Wrapper class giving a 'Richclient' imageList interface to a collection whilst using GDI+ to load, resize and read images from it.
@@ -86,13 +86,13 @@ Attribute VB_Exposed = False
 
 Option Explicit
 
-Private WithEvents thisWidget As cWidgetForm
+Private WithEvents thisWidget As clsWidgetForm
 Attribute thisWidget.VB_VarHelpID = -1
 Private WithEvents thisGDIPimage As cImageGDIP
 Attribute thisGDIPimage.VB_VarHelpID = -1
 
 Private mEventHostCollection As Collection
-
+Private Root As clsWidgetForm
 
 '---------------------------------------------------------------------------------------
 ' Procedure : Form_Load
@@ -112,7 +112,7 @@ Private Sub Form_Load()
 
 Form_Load_Error:
 
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_Load of Form Form1"
+     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_Load of Form baseForm"
 
 End Sub
 
@@ -121,7 +121,7 @@ End Sub
 ' Procedure : vbFormSetup
 ' Author    : beededea
 ' Date      : 16/03/2026
-' Purpose   : Used by VB6 form1.Form_Load or user-created custom form via Main
+' Purpose   : Used by VB6 baseForm.Form_Load or user-created custom form via Main
 '---------------------------------------------------------------------------------------
 Public Sub vbFormSetup()
 
@@ -130,13 +130,13 @@ Public Sub vbFormSetup()
 
     On Error GoTo vbFormSetup_Error
 
-    hVBFormHwnd = Form1.hwnd
-    thisHDC = Form1.hdc
+    hVBFormHwnd = baseForm.hwnd
+    thisHDC = baseForm.hdc
     sWidgetOpacity = "100"
     sWidgetZOrder = "2"
     widgetFormName = "Transparent Cairo"
     
-    Set thisWidget = New cWidgetForm
+    'Set thisWidget = New clsWidgetForm
     Set thisGDIPimage = New cImageGDIP
         
     ' standard VB6 collections used for hit testing and event capture
@@ -144,8 +144,8 @@ Public Sub vbFormSetup()
     Set mEventHostCollection = New Collection
     
     ' subclass the form to capture events
-    gFormHwnd = Form1.hwnd
-    gPrevWndProc = SetWindowLong(Form1.hwnd, GWL_WNDPROC, AddressOf SubclassProc)
+    gFormHwnd = baseForm.hwnd
+    gPrevWndProc = SetWindowLong(baseForm.hwnd, GWL_WNDPROC, AddressOf SubclassProc)
     
     ' check the selected monitor properties and determine the number of twips per pixel for this screen
     Call monitorProperties
@@ -165,7 +165,7 @@ Public Sub vbFormSetup()
     ' sets bmpInfo object to create a bitmap of the whole screen size and get a handle to the Device Context
     Call createGDIStructures
     
-    ' create a widget object
+    ' create a 'form' root object
     Call addThisForm("Transparent Cairo", 0, 0, 900, 750, 100, vbNullString, True)
     
     ' add single images to image list (dictionary)
@@ -182,6 +182,16 @@ Public Sub vbFormSetup()
 
     ' Calls UpdateLayeredWindow with created GDI bitmap
     Call updateScreenUsingGDIPBitmap
+        
+    Dim img As clsWidgetImage
+    Set img = New clsWidgetImage
+    
+    img.x = 50
+    img.y = 50
+    img.Width = 100
+    img.Height = 100
+    
+    Root.AddChild img
     
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
@@ -214,7 +224,7 @@ Private Sub Form_MouseUp(Button As Integer, Shift As Integer, x As Single, y As 
 
 Form_MouseUp_Error:
 
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_MouseUp of Form Form1"
+     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_MouseUp of Form baseForm"
 
 End Sub
 
@@ -247,7 +257,7 @@ Form_Unload_Error:
 
     With Err
          If .Number <> 0 Then
-            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_Unload of Form Form1"
+            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_Unload of Form baseForm"
             Resume Next
           End If
     End With
@@ -345,7 +355,7 @@ addThisImage_Error:
 
     With Err
          If .Number <> 0 Then
-            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addThisImage of Form Form1"
+            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addThisImage of Form baseForm"
             Resume Next
           End If
     End With
@@ -560,7 +570,7 @@ Public Sub addImagesToHitAndEventCollections(ByVal bmp As Long, ByVal thisName A
 
 addImagesToHitAndEventCollections_Error:
 
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addImagesToHitAndEventCollections of Form Form1"
+     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addImagesToHitAndEventCollections of Form baseForm"
 
 End Sub
 
@@ -576,9 +586,13 @@ End Sub
 Private Sub addThisForm(ByVal thisName As String, ByVal thisX As Long, ByVal thisY As Long, ByVal thisWidth As Long, ByVal thisHeight As Long, ByVal thisOpacity As Integer, ByVal thisTooltip As String, ByVal thisRefresh As Boolean)
     
     On Error GoTo addThisForm_Error
+    
+    Set Root = New clsWidgetForm
+    'Root.x = 100
+    'Root.y = 100
         
     ' creates a widget of type clsWidgetForm with associated properties
-    With thisWidget
+    With Root
         .Left = thisX
         .Top = thisY
         .Width = thisWidth
@@ -596,7 +610,7 @@ addThisForm_Error:
 
     With Err
          If .Number <> 0 Then
-            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addThisForm of Form Form1"
+            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addThisForm of Form baseForm"
             Resume Next
           End If
     End With

@@ -11,53 +11,44 @@ Attribute VB_GlobalNameSpace = False
 Attribute VB_Creatable = True
 Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
+'---------------------------------------------------------------------------------------
+' Module    : clsVisualBase
+' Author    : beededea
+' Date      : 10/12/2026
+' Purpose   :
+'---------------------------------------------------------------------------------------
+
 Option Explicit
 
-'Any class implementing IDockRenderer must provide all three methods with matching signatures.
-Implements IVisual
-
-Private m_X As Long
-Private m_Y As Long
+Private m_Parent As IVisual
+Private m_x As Long
+Private m_y As Long
 Private m_Width As Long
 Private m_Height As Long
-
 Private m_Visible As Boolean
-Private m_Children As Collection
-
-Private m_Parent As IVisual
+Private m_Enabled As Boolean
+Private m_Opacity As Long
 
 Private Sub Class_Initialize()
-    Set m_Children = New Collection
     m_Visible = True
+    m_Enabled = True
+    m_Opacity = 100
 End Sub
 
-
-
-'========================
-' Properties
-'========================
-Private Property Get IVisual_Parent() As IVisual
-    Set IVisual_Parent = m_Parent
-End Property
-
-Private Property Set IVisual_Parent(ByVal Value As IVisual)
-    Set m_Parent = Value
-End Property
-
 Public Property Get x() As Long
-    x = m_X
+    x = m_x
 End Property
 
 Public Property Let x(ByVal Value As Long)
-    m_X = Value
+    m_x = Value
 End Property
 
 Public Property Get y() As Long
-    y = m_Y
+    y = m_y
 End Property
 
 Public Property Let y(ByVal Value As Long)
-    m_Y = Value
+    m_y = Value
 End Property
 
 Public Property Get Width() As Long
@@ -76,122 +67,65 @@ Public Property Let Height(ByVal Value As Long)
     m_Height = Value
 End Property
 
-Public Property Set Parent(ByVal obj As IVisual)
-    Set m_Parent = obj
+Public Property Get Visible() As Boolean
+    Visible = m_Visible
+End Property
+
+Public Property Let Visible(ByVal Value As Boolean)
+    m_Visible = Value
+End Property
+
+Public Property Get Enabled() As Boolean
+    Enabled = m_Enabled
+End Property
+
+Public Property Let Enabled(ByVal Value As Boolean)
+    m_Enabled = Value
+End Property
+
+Public Property Get Opacity() As Long
+    Opacity = m_Opacity
+End Property
+Public Property Let Opacity(ByVal Value As Long)
+    If Value < 0 Or Value > 100 Then Err.Raise 5
+    m_Opacity = Value
 End Property
 
 Public Property Get Parent() As IVisual
     Set Parent = m_Parent
 End Property
-
-'========================
-' Hierarchy
-'========================
-Public Sub AddChild(ByVal child As IVisual)
-    m_Children.Add child
-    Set child.Parent = Me
-End Sub
-
-Public Property Get ChildCount() As Long
-    ChildCount = m_Children.Count
+Public Property Set Parent(ByVal Value As IVisual)
+    Set m_Parent = Value
 End Property
 
-Public Function GetChild(ByVal index As Long) As IVisual
-    Set GetChild = m_Children(index)
-End Function
-
-'========================
-' Absolute Position
-'========================
 Public Function GetAbsoluteX() As Long
-    If m_Parent Is Nothing Then
-        GetAbsoluteX = m_X
-    Else
-        GetAbsoluteX = m_Parent.GetAbsoluteX + m_X
-    End If
+    GetAbsoluteX = m_X
+    If Not m_Parent Is Nothing Then GetAbsoluteX = GetAbsoluteX + m_Parent.GetAbsoluteX
 End Function
 
 Public Function GetAbsoluteY() As Long
-    If m_Parent Is Nothing Then
-        GetAbsoluteY = m_Y
-    Else
-        GetAbsoluteY = m_Parent.GetAbsoluteY + m_Y
-    End If
+    GetAbsoluteY = m_Y
+    If Not m_Parent Is Nothing Then GetAbsoluteY = GetAbsoluteY + m_Parent.GetAbsoluteY
 End Function
 
-'========================
-' Rendering
-'========================
-Public Sub RenderAll(ByVal hdc As Long)
-    If Not m_Visible Then Exit Sub
-    
-    ' Call back into owner (important)
-    RenderSelf hdc
-    
-    Dim child As IVisual
-    For Each child In m_Children
-        child.Render hdc
-    Next
-End Sub
+Public Property Get EffectiveVisible() As Boolean
+    EffectiveVisible = m_Visible
+    If Not m_Parent Is Nothing Then EffectiveVisible = EffectiveVisible And m_Parent.EffectiveVisible
+End Property
 
-' This is the "override hook"
-Public Sub RenderSelf(ByVal hdc As Long)
-    ' Default: do nothing
-End Sub
+Public Property Get EffectiveEnabled() As Boolean
+    EffectiveEnabled = m_Enabled
+    If Not m_Parent Is Nothing Then EffectiveEnabled = EffectiveEnabled And m_Parent.EffectiveEnabled
+End Property
 
-'========================
-' Hit Testing
-'========================
-Public Function HitTestAll(ByVal x As Long, ByVal y As Long) As IVisual
-    
-    If Not m_Visible Then Exit Function
-    
-    Dim i As Long
-    For i = m_Children.Count To 1 Step -1
-        
-        Dim child As IVisual
-        Set child = m_Children(i)
-        
-        Dim hit As IVisual
-        Set hit = child.HitTest(x, y)
-        
-        If Not hit Is Nothing Then
-            Set HitTestAll = hit
-            Exit Function
-        End If
-        
-    Next
-    
-    If x >= GetAbsoluteX And x <= GetAbsoluteX + m_Width _
-    And y >= GetAbsoluteY And y <= GetAbsoluteY + m_Height Then
-        
-        Set HitTestAll = Me
-        
-    End If
-    
+Public Property Get EffectiveOpacity() As Double
+    EffectiveOpacity = m_Opacity / 100#
+    If Not m_Parent Is Nothing Then EffectiveOpacity = EffectiveOpacity * m_Parent.EffectiveOpacity
+End Property
+
+Public Function ContainsPoint(ByVal x As Long, ByVal y As Long) As Boolean
+    Dim ax As Long, ay As Long
+    ax = GetAbsoluteX
+    ay = GetAbsoluteY
+    ContainsPoint = (x >= ax And x < ax + m_Width And y >= ay And y < ay + m_Height)
 End Function
-
-'========================
-' Interface Implementation
-'========================
-Private Sub IVisual_Render(ByVal hdc As Long)
-    RenderAll hdc
-End Sub
-
-Private Function IVisual_GetAbsoluteX() As Long
-    IVisual_GetAbsoluteX = GetAbsoluteX
-End Function
-
-Private Function IVisual_GetAbsoluteY() As Long
-    IVisual_GetAbsoluteY = GetAbsoluteY
-End Function
-
-Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
-    Set IVisual_HitTest = HitTestAll(x, y)
-End Function
-
-Private Sub IVisual_MouseDown(Button As Integer, Shift As Integer, x As Long, y As Long)
-    If Not m_Parent Is Nothing Then
-        m_Parent.MouseDown Button, Shift, x, y
-    End If
-End Sub

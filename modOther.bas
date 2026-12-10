@@ -17,7 +17,7 @@ Private Declare Function CreateDCAsNull Lib "gdi32" Alias "CreateDCA" ( _
 Private Type tBitmap
     bmType As Long
     bmWidth As Long
-    bmHeight As Long
+    bm_Height As Long
     bmWidthBytes As Long
     bmPlanes As Integer
     bmBitsPixel As Integer
@@ -58,10 +58,10 @@ Public Function HBitmapFromPicture(picThis As IPicture) As Long
    lhBmpOld = SelectObject(lhDC, picThis.Handle)
 
    lhDCCopy = CreateCompatibleDC(lhDCC)
-   lhBmpCopy = CreateCompatibleBitmap(lhDCC, tBM.bmWidth, tBM.bmHeight)
+   lhBmpCopy = CreateCompatibleBitmap(lhDCC, tBM.bmWidth, tBM.bm_Height)
    lhBmpCopyOld = SelectObject(lhDCCopy, lhBmpCopy)
 
-   BitBlt lhDCCopy, 0, 0, tBM.bmWidth, tBM.bmHeight, lhDC, 0, 0, vbSrcCopy
+   BitBlt lhDCCopy, 0, 0, tBM.bmWidth, tBM.bm_Height, lhDC, 0, 0, vbSrcCopy
 
    If Not (lhDCC = 0) Then
       DeleteDC lhDCC

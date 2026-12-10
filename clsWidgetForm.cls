@@ -1,0 +1,289 @@
+VERSION 1.0 CLASS
+BEGIN
+  MultiUse = -1  'True
+  Persistable = 0  'NotPersistable
+  DataBindingBehavior = 0  'vbNone
+  DataSourceBehavior  = 0  'vbNone
+  MTSTransactionMode  = 0  'NotAnMTSObject
+END
+Attribute VB_Name = "clsWidgetForm"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = True
+Attribute VB_PredeclaredId = False
+Attribute VB_Exposed = False
+'---------------------------------------------------------------------------------------
+' Module    : clsWidgetForm
+' Author    : beededea
+' Date      : 20/11/2025
+' Purpose   : A class that encapsulates the properties of a 'widgetForm'.
+'             Owns and manages child images
+'             A combination of my form code and code provided by chatGPT
+'---------------------------------------------------------------------------------------
+
+Option Explicit
+
+Implements IVisual
+Private m_Base As clsVisualBase
+Private m_Name As String
+Private m_Tooltip As String
+Private m_ScaleSize As Single
+Private m_Rotate As Single
+Private m_Locked As Long
+Private m_RotationPointX As Long
+Private m_RotationPointY As Long
+Private m_Children As Collection
+Public Event MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
+Public Event MouseMove(Button As Integer, Shift As Integer, x As Single, y As Single)
+Public Event MouseUp(Button As Integer, Shift As Integer, x As Single, y As Single)
+
+Private Sub Class_Initialize()
+    Set m_Base = New clsVisualBase
+    Set m_Children = New Collection
+    m_ScaleSize = 1
+End Sub
+
+Public Property Get x() As Long
+    x = m_Base.x
+End Property
+
+Public Property Let x(ByVal Value As Long)
+    m_Base.x = Value
+End Property
+
+Public Property Get y() As Long
+    y = m_Base.y
+End Property
+
+Public Property Let y(ByVal Value As Long)
+    m_Base.y = Value
+End Property
+
+Public Property Get Width() As Long
+    Width = m_Base.Width
+End Property
+
+Public Property Let Width(ByVal Value As Long)
+    m_Base.Width = Value
+End Property
+
+Public Property Get Height() As Long
+    Height = m_Base.Height
+End Property
+
+Public Property Let Height(ByVal Value As Long)
+    m_Base.Height = Value
+End Property
+
+Public Property Get Visible() As Boolean
+    Visible = m_Base.Visible
+End Property
+
+Public Property Let Visible(ByVal Value As Boolean)
+    m_Base.Visible = Value
+End Property
+
+Public Property Get Enabled() As Boolean
+    Enabled = m_Base.Enabled
+End Property
+
+Public Property Let Enabled(ByVal Value As Boolean)
+    m_Base.Enabled = Value
+End Property
+
+Public Property Get Opacity() As Long
+    Opacity = m_Base.Opacity
+End Property
+
+Public Property Let Opacity(ByVal Value As Long)
+    m_Base.Opacity = Value
+End Property
+
+Public Property Get Left() As Long
+    Left = m_Base.x
+End Property
+
+Public Property Let Left(ByVal Value As Long)
+    m_Base.x = Value
+End Property
+
+Public Property Get Top() As Long
+    Top = m_Base.y
+End Property
+
+Public Property Let Top(ByVal Value As Long)
+    m_Base.y = Value
+End Property
+
+Public Property Get Name() As String
+    Name = m_Name
+End Property
+
+Public Property Let Name(ByVal Value As String)
+    m_Name = Value
+End Property
+
+Public Property Get Tooltip() As String
+    Tooltip = m_Tooltip
+End Property
+
+Public Property Let Tooltip(ByVal Value As String)
+    m_Tooltip = Value
+End Property
+
+Public Property Get ScaleSize() As Single
+    ScaleSize = m_ScaleSize
+End Property
+
+Public Property Let ScaleSize(ByVal Value As Single)
+    m_ScaleSize = Value
+End Property
+
+Public Property Get Rotate() As Single
+    Rotate = m_Rotate
+End Property
+
+Public Property Let Rotate(ByVal Value As Single)
+    m_Rotate = Value
+End Property
+
+Public Property Get Locked() As Long
+    Locked = m_Locked
+End Property
+
+Public Property Let Locked(ByVal Value As Long)
+    m_Locked = Value
+End Property
+
+Public Property Get RotationPointX() As Long
+    RotationPointX = m_RotationPointX
+End Property
+
+Public Property Let RotationPointX(ByVal Value As Long)
+    m_RotationPointX = Value
+End Property
+
+Public Property Get RotationPointY() As Long
+    RotationPointY = m_RotationPointY
+End Property
+
+Public Property Let RotationPointY(ByVal Value As Long)
+    m_RotationPointY = Value
+End Property
+
+Public Property Get Parent() As IVisual
+    Set Parent = m_Base.Parent
+End Property
+Public Property Set Parent(ByVal Value As IVisual)
+    If Not Value Is Nothing Then Err.Raise 5, , "Widget forms must be roots"
+    Set m_Base.Parent = Value
+End Property
+Private Property Get IVisual_Parent() As IVisual
+    Set IVisual_Parent = Parent
+End Property
+Private Property Set IVisual_Parent(ByVal Value As IVisual)
+    Set Parent = Value
+End Property
+Public Property Get EffectiveVisible() As Boolean
+    EffectiveVisible = m_Base.EffectiveVisible
+End Property
+Private Property Get IVisual_EffectiveVisible() As Boolean
+    IVisual_EffectiveVisible = EffectiveVisible
+End Property
+Public Property Get EffectiveEnabled() As Boolean
+    EffectiveEnabled = m_Base.EffectiveEnabled
+End Property
+Private Property Get IVisual_EffectiveEnabled() As Boolean
+    IVisual_EffectiveEnabled = EffectiveEnabled
+End Property
+Public Property Get EffectiveOpacity() As Double
+    EffectiveOpacity = m_Base.EffectiveOpacity
+End Property
+Private Property Get IVisual_EffectiveOpacity() As Double
+    IVisual_EffectiveOpacity = EffectiveOpacity
+End Property
+Public Function GetAbsoluteX() As Long
+    GetAbsoluteX = m_Base.GetAbsoluteX
+End Function
+Private Function IVisual_GetAbsoluteX() As Long
+    IVisual_GetAbsoluteX = GetAbsoluteX
+End Function
+Public Function GetAbsoluteY() As Long
+    GetAbsoluteY = m_Base.GetAbsoluteY
+End Function
+Private Function IVisual_GetAbsoluteY() As Long
+    IVisual_GetAbsoluteY = GetAbsoluteY
+End Function
+Public Sub AddChild(ByVal child As IVisual)
+    If child Is Nothing Then Err.Raise 5
+    If Not child.Parent Is Nothing Then Err.Raise 5, , "Child already has a parent"
+    Set child.Parent = Me
+    m_Children.Add child
+End Sub
+Public Sub RemoveChild(ByVal child As IVisual)
+    Dim i As Long
+    Dim item As IVisual
+    For i = m_Children.Count To 1 Step -1
+        Set item = m_Children(i)
+        If item Is child Then
+            Set item.Parent = Nothing
+            m_Children.Remove i
+            Exit Sub
+        End If
+    Next
+End Sub
+Public Sub RemoveAllChildren()
+    Dim child As IVisual
+    Do While m_Children.Count > 0
+        Set child = m_Children(m_Children.Count)
+        RemoveChild child
+    Loop
+End Sub
+Public Property Get ChildCount() As Long
+    ChildCount = m_Children.Count
+End Property
+Public Function GetChild(ByVal index As Long) As IVisual
+    Set GetChild = m_Children(index)
+End Function
+Public Function Refresh() As String
+    ' Existing placeholder: host must redraw and present the bitmap.
+End Function
+Public Sub Render(ByVal hdc As Long)
+    If Not EffectiveVisible Then Exit Sub
+    If EffectiveOpacity = 0 Then Exit Sub
+    Dim child As IVisual
+    For Each child In m_Children
+        child.Render hdc
+    Next
+End Sub
+Private Sub IVisual_Render(ByVal hdc As Long)
+    Render hdc
+End Sub
+Public Function HitTest(ByVal x As Long, ByVal y As Long) As IVisual
+    If Not EffectiveVisible Or Not EffectiveEnabled Then Exit Function
+    If EffectiveOpacity = 0 Then Exit Function
+    Dim i As Long
+    Dim child As IVisual, hit As IVisual
+    For i = m_Children.Count To 1 Step -1
+        Set child = m_Children(i)
+        Set hit = child.HitTest(x, y)
+        If Not hit Is Nothing Then
+            Set HitTest = hit
+            Exit Function
+        End If
+    Next
+End Function
+Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
+    Set IVisual_HitTest = HitTest(x, y)
+End Function
+Private Sub IVisual_MouseDown(Button As Integer, Shift As Integer, x As Long, y As Long)
+    If Not EffectiveVisible Or Not EffectiveEnabled Then Exit Sub
+    RaiseEvent MouseDown(Button, Shift, CSng(x - GetAbsoluteX), CSng(y - GetAbsoluteY))
+End Sub
+Private Sub IVisual_MouseMove(Button As Integer, Shift As Integer, x As Long, y As Long)
+    If Not EffectiveVisible Or Not EffectiveEnabled Then Exit Sub
+    RaiseEvent MouseMove(Button, Shift, CSng(x - GetAbsoluteX), CSng(y - GetAbsoluteY))
+End Sub
+Private Sub IVisual_MouseUp(Button As Integer, Shift As Integer, x As Long, y As Long)
+    If Not EffectiveVisible Or Not EffectiveEnabled Then Exit Sub
+    RaiseEvent MouseUp(Button, Shift, CSng(x - GetAbsoluteX), CSng(y - GetAbsoluteY))
+End Sub

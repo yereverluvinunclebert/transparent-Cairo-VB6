@@ -61,8 +61,8 @@ Public Sub setMainFormDimensions()
     '
     On Error GoTo setMainFormDimensions_Error
 
-    Form1.Height = screenHeightTwips
-    Form1.Width = screenWidthTwips
+    baseForm.Height = screenHeightTwips
+    baseForm.Width = screenWidthTwips
 
     On Error GoTo 0
     Exit Sub
@@ -140,15 +140,15 @@ Public Sub setWindowCharacteristics(ByVal rDzOrderMode As String, ByVal thisOpac
     On Error GoTo setWindowCharacteristics_Error
     
     'set the transparency of the underlying form with click through
-    windowLngReturn = GetWindowLong(Form1.hwnd, GWL_EXSTYLE)
-    SetWindowLong Form1.hwnd, GWL_EXSTYLE, windowLngReturn Or WS_EX_LAYERED
+    windowLngReturn = GetWindowLong(baseForm.hwnd, GWL_EXSTYLE)
+    SetWindowLong baseForm.hwnd, GWL_EXSTYLE, windowLngReturn Or WS_EX_LAYERED
     
     If rDzOrderMode = "0" Then
-        SetWindowPos Form1.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE
+        SetWindowPos baseForm.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE
     ElseIf rDzOrderMode = "1" Then
-        SetWindowPos Form1.hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE
+        SetWindowPos baseForm.hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE
     ElseIf rDzOrderMode = "2" Then
-        SetWindowPos Form1.hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE
+        SetWindowPos baseForm.hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE
     End If
     
     ' point structure that specifies the location of the layer updated in UpdateLayeredWindow
@@ -192,7 +192,7 @@ Public Sub createGDIStructures()
     ' Set the bitmap characteristics for use in SetDIBits later
     bmpInfo.bmpHeader.biSize = Len(bmpInfo.bmpHeader)
     bmpInfo.bmpHeader.biBitCount = 32
-    bmpInfo.bmpHeader.biHeight = Form1.ScaleHeight
+    bmpInfo.bmpHeader.biHeight = baseForm.ScaleHeight
     bmpInfo.bmpHeader.biWidth = screenWidthPixels
     bmpInfo.bmpHeader.biPlanes = 1
     bmpInfo.bmpHeader.biSizeImage = bmpInfo.bmpHeader.biWidth * bmpInfo.bmpHeader.biHeight * (bmpInfo.bmpHeader.biBitCount / 8)
@@ -362,7 +362,7 @@ End Sub
 '---------------------------------------------------------------------------------------
 '
 Public Function fTwipsPerPixelX() As Single
-    Dim hDC As Long: hDC = 0
+    Dim hdc As Long: hdc = 0
     Dim lPixelsPerInch As Long: lPixelsPerInch = 0
     
     Const LOGPIXELSX = 88              '  Logical pixels/inch in X
@@ -372,10 +372,10 @@ Public Function fTwipsPerPixelX() As Single
     On Error GoTo fTwipsPerPixelX_Error
     
     ' 23/01/2021 .01 monitorModule.bas DAEB added if then else if you can't get device context
-    hDC = GetDC(0)
-    If hDC <> 0 Then
-        lPixelsPerInch = GetDeviceCaps(hDC, LOGPIXELSX)
-        ReleaseDC 0, hDC
+    hdc = GetDC(0)
+    If hdc <> 0 Then
+        lPixelsPerInch = GetDeviceCaps(hdc, LOGPIXELSX)
+        ReleaseDC 0, hdc
         fTwipsPerPixelX = TWIPS_PER_POINT * (POINTS_PER_INCH / lPixelsPerInch) ' Cancel units to see it.
     Else
         fTwipsPerPixelX = Screen.TwipsPerPixelX
@@ -398,7 +398,7 @@ End Function
 '---------------------------------------------------------------------------------------
 '
 Public Function fTwipsPerPixelY() As Single
-    Dim hDC As Long: hDC = 0
+    Dim hdc As Long: hdc = 0
     Dim lPixelsPerInch As Long: lPixelsPerInch = 0
     
     Const LOGPIXELSY = 90        '  Logical pixels/inch in Y
@@ -408,10 +408,10 @@ Public Function fTwipsPerPixelY() As Single
     On Error GoTo fTwipsPerPixelY_Error
    
     ' 23/01/2021 .01 monitorModule.bas DAEB added if then else if you can't get device context
-    hDC = GetDC(0)
-    If hDC <> 0 Then
-        lPixelsPerInch = GetDeviceCaps(hDC, LOGPIXELSY)
-        ReleaseDC 0, hDC
+    hdc = GetDC(0)
+    If hdc <> 0 Then
+        lPixelsPerInch = GetDeviceCaps(hdc, LOGPIXELSY)
+        ReleaseDC 0, hdc
         fTwipsPerPixelY = TWIPS_PER_POINT * (POINTS_PER_INCH / lPixelsPerInch) ' Cancel units to see it.
     Else
         fTwipsPerPixelY = Screen.TwipsPerPixelY
@@ -585,7 +585,7 @@ Public Sub drawAlphaPngCairo(thisHDC As Long, ByVal hwnd As Long, ByVal sPngPath
     Dim dataPtr As Long
     Dim bmi As BITMAPINFO
     Dim blend As BLENDFUNCTION
-    Dim hDC As Long, memDC As Long, hBmp As Long, hOldBmp As Long
+    Dim hdc As Long, memDC As Long, hBmp As Long, hOldBmp As Long
 
     On Error GoTo drawAlphaPngCairo_Error
     
