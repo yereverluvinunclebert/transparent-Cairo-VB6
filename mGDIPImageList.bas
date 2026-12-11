@@ -8,6 +8,20 @@ Attribute VB_Name = "mGDIPImageList"
 
 Option Explicit
 
+' Stage 8C1: three destination points describe a transformed image.
+Private Type VisualPointF
+    x As Single
+    y As Single
+End Type
+
+Private Declare Function GdipDrawImagePointsRect Lib "gdiplus" _
+    (ByVal gpGraphics As Long, ByVal image As Long, _
+     ByRef points As VisualPointF, ByVal count As Long, _
+     ByVal srcX As Single, ByVal srcY As Single, _
+     ByVal srcWidth As Single, ByVal srcHeight As Single, _
+     ByVal srcUnit As Long, ByVal imageAttributes As Long, _
+     ByVal Callback As Long, ByVal CallbackData As Long) As Long
+
 Public Declare Function CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Dest As Any, Src As Any, ByVal cb As Long) As Long
 Private Declare Function lstrlenW Lib "kernel32" (ByVal psString As Any) As Long
 
@@ -906,30 +920,88 @@ Public Sub GetVisualBitmapSize(ByVal img As Long, ByRef dx As Long, ByRef dy As 
     If status <> 0 Then Err.Raise vbObjectError + 2011, , "GdipGetImageHeight: " & status
 End Sub
 
+' Stage 8C1: shared rotation coefficients for drawing and inverse hit testing.
+' Positive degrees rotate clockwise in the screen coordinate system (Y down).
+Public Sub GetVisualRotation(ByVal degrees As Single, _
+                             ByRef cosine As Double, ByRef sine As Double)
+    Const PI As Double = 3.14159265358979
+    Dim radians As Double
+
+    If degrees = 0 Then
+        cosine = 1
+        sine = 0
+        Exit Sub
+    End If
+
+    radians = CDbl(degrees) * PI / 180#
+    cosine = Cos(radians)
+    sine = Sin(radians)
+
+    ' Remove floating point residue at exact quarter turns.
+    If Abs(cosine) < 0.000000000001 Then cosine = 0
+    If Abs(sine) < 0.000000000001 Then sine = 0
+    If Abs(Abs(cosine) - 1#) < 0.000000000001 Then cosine = Sgn(cosine)
+    If Abs(Abs(sine) - 1#) < 0.000000000001 Then sine = Sgn(sine)
+End Sub
+
 Public Sub DrawVisualBitmap(ByVal gpGraphics As Long, ByVal img As Long, _
                             ByVal x As Long, ByVal y As Long, _
-                            ByVal dx As Long, ByVal dy As Long, ByVal opacity As Double)
+                            ByVal dx As Long, ByVal dy As Long, ByVal opacity As Double, _
+                            Optional ByVal degrees As Single = 0, _
+                            Optional ByVal pivotX As Long = 0, _
+                            Optional ByVal pivotY As Long = 0)
     Dim imageAttr As Long
     Dim matrix As ColorMatrix
     Dim srcWidth As Long, srcHeight As Long
     Dim status As Long, cleanupStatus As Long
+    Dim cosine As Double, sine As Double
+    Dim points(0 To 2) As VisualPointF
+    Dim originX As Double, originY As Double
+    Dim rotated As Boolean
 
     If opacity <= 0 Then Exit Sub
-    If opacity >= 1 Then
+    Call GetVisualRotation(degrees, cosine, sine)
+    rotated = (cosine <> 1# Or sine <> 0#)
+
+    ' Retain the original fast path for opaque, unrotated images.
+    If Not rotated And opacity >= 1 Then
         status = GdipDrawImageRectI(gpGraphics, img, x, y, dx, dy)
     Else
         Call GetVisualBitmapSize(img, srcWidth, srcHeight)
-        matrix.m(0, 0) = 1
-        matrix.m(1, 1) = 1
-        matrix.m(2, 2) = 1
-        matrix.m(3, 3) = CSng(opacity)
-        matrix.m(4, 4) = 1
 
-        status = GdipCreateImageAttributes(imageAttr)
-        If status = 0 Then
-            status = GdipSetImageAttributesColorMatrix(imageAttr, ColorAdjustTypeBitmap, _
-                        1, matrix, ByVal 0&, ColorMatrixFlagsDefault)
+        If rotated Then
+            ' Transform the upper-left, upper-right and lower-left corners.
+            ' The pivot is expressed in displayed image-local pixels.
+            originX = CDbl(x) + pivotX - cosine * pivotX + sine * pivotY
+            originY = CDbl(y) + pivotY - sine * pivotX - cosine * pivotY
+            points(0).x = CSng(originX)
+            points(0).y = CSng(originY)
+            points(1).x = CSng(originX + cosine * dx)
+            points(1).y = CSng(originY + sine * dx)
+            points(2).x = CSng(originX - sine * dy)
+            points(2).y = CSng(originY + cosine * dy)
+        End If
+
+        If opacity < 1 Then
+            matrix.m(0, 0) = 1
+            matrix.m(1, 1) = 1
+            matrix.m(2, 2) = 1
+            matrix.m(3, 3) = CSng(opacity)
+            matrix.m(4, 4) = 1
+
+            status = GdipCreateImageAttributes(imageAttr)
             If status = 0 Then
+                status = GdipSetImageAttributesColorMatrix(imageAttr, ColorAdjustTypeBitmap, _
+                            1, matrix, ByVal 0&, ColorMatrixFlagsDefault)
+            End If
+        End If
+
+        If status = 0 Then
+            If rotated Then
+                ' UnitPixel = 2. No change to the shared Graphics transform.
+                status = GdipDrawImagePointsRect(gpGraphics, img, points(0), 3, _
+                            0!, 0!, CSng(srcWidth), CSng(srcHeight), 2, imageAttr, 0, 0)
+            Else
                 status = GdipDrawImageRectRectI(gpGraphics, img, x, y, dx, dy, _
                             0, 0, srcWidth, srcHeight, 2, imageAttr, 0, 0)
             End If

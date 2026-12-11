@@ -34,9 +34,10 @@ Private mIndex As Integer
 Private mName As String
 
 Private mScaleSize As Single
-Private mRotate As Single
+Private mRotate As Single ' Clockwise degrees
 Private mTooltip As String
 Private mBitmap As Long
+' Pivot in displayed image-local pixels (default 0, 0).
 Private mRotationPointX As Long
 Private mRotationPointY As Long
 
@@ -927,8 +928,8 @@ End Property
 '
 Public Function HitTest(ByVal x As Long, ByVal y As Long) As Boolean
     
-    Dim lx As Long: lx = 0
-    Dim ly As Long: ly = 0
+    Dim lx As Double: lx = 0
+    Dim ly As Double: ly = 0
     
     On Error GoTo HitTest_Error
 
@@ -936,13 +937,13 @@ Public Function HitTest(ByVal x As Long, ByVal y As Long) As Boolean
     If Not m_Base.EffectiveEnabled Then Exit Function
     If m_Base.EffectiveOpacity <= 0 Then Exit Function
     
-    ' Compare against the image bounds
-     
-    If Not m_Base.ContainsPoint(x, y) Then Exit Function
+    ' Invert rotation before testing the unrotated local bounds.
+    ' A rotated image may extend beyond its original rectangle.
+    If mBitmap = 0 Then Exit Function
+    Call HostToLocal(x, y, lx, ly)
+    If lx < 0 Or ly < 0 Then Exit Function
+    If lx >= m_Base.Width Or ly >= m_Base.Height Then Exit Function
 
-    lx = x - m_Base.GetAbsoluteX
-    ly = y - m_Base.GetAbsoluteY
-    
     ' alpha transparency test at the click point in the image
     
     If mAlphaReady Then
@@ -1031,10 +1032,12 @@ End Sub
 '---------------------------------------------------------------------------------------
 '
 Public Sub ScreenToLocal(ByVal x As Long, ByVal y As Long, ByRef lx As Single, ByRef ly As Single)
+    Dim localX As Double, localY As Double
     On Error GoTo ScreenToLocal_Error
 
-    lx = x - m_Base.GetAbsoluteX
-    ly = y - m_Base.GetAbsoluteY
+    Call HostToLocal(x, y, localX, localY)
+    lx = CSng(localX)
+    ly = CSng(localY)
 
     On Error GoTo 0
     Exit Sub
@@ -1042,6 +1045,27 @@ Public Sub ScreenToLocal(ByVal x As Long, ByVal y As Long, ByRef lx As Single, B
 ScreenToLocal_Error:
 
      MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure ScreenToLocal of Class Module cImageGDIP"
+End Sub
+
+' Stage 8C1: the inverse of the forward rotation in DrawVisualBitmap.
+' Host coordinates are relative to the drawing surface, not desktop origin.
+' Keep fractional local coordinates until the source alpha pixel is selected.
+Private Sub HostToLocal(ByVal x As Long, ByVal y As Long, _
+                        ByRef lx As Double, ByRef ly As Double)
+    Dim cosine As Double, sine As Double
+    Dim dx As Double, dy As Double
+
+    lx = CDbl(x) - m_Base.GetAbsoluteX
+    ly = CDbl(y) - m_Base.GetAbsoluteY
+    If mRotate = 0 Then Exit Sub
+
+    Call GetVisualRotation(mRotate, cosine, sine)
+    If cosine = 1# And sine = 0# Then Exit Sub
+
+    dx = lx - mRotationPointX
+    dy = ly - mRotationPointY
+    lx = mRotationPointX + cosine * dx + sine * dy
+    ly = mRotationPointY - sine * dx + cosine * dy
 End Sub
 
 '---------------------------------------------------------------------------------------
@@ -1140,7 +1164,7 @@ End Sub
 ' Purpose   : obtain the alpha transparency of an image at the point selected/clicked
 '---------------------------------------------------------------------------------------
 '
-Private Function GetAlphaAt(ByVal x As Long, ByVal y As Long) As Byte
+Private Function GetAlphaAt(ByVal x As Double, ByVal y As Double) As Byte
     Dim sourceX As Long, sourceY As Long
     If Not mAlphaReady Then Exit Function
     If x < 0 Or y < 0 Then Exit Function
@@ -1198,7 +1222,8 @@ Private Sub IVisual_Render(ByVal gpGraphics As Long)
 
     Call DrawVisualBitmap(gpGraphics, mBitmap, _
                           m_Base.GetAbsoluteX, m_Base.GetAbsoluteY, _
-                          m_Base.Width, m_Base.Height, m_Base.EffectiveOpacity)
+                          m_Base.Width, m_Base.Height, m_Base.EffectiveOpacity, _
+                          mRotate, mRotationPointX, mRotationPointY)
 End Sub
 
 Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
@@ -1207,20 +1232,23 @@ Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
 End Function
 
 Private Sub IVisual_MouseDown(Button As Integer, Shift As Integer, x As Long, y As Long)
+    Dim lx As Single, ly As Single
     If Not IVisual_EffectiveVisible Or Not IVisual_EffectiveEnabled Then Exit Sub
-    Call RaiseMouseDown(Button, Shift, CSng(x - IVisual_GetAbsoluteX()), _
-                       CSng(y - IVisual_GetAbsoluteY()))
+    Call ScreenToLocal(x, y, lx, ly)
+    Call RaiseMouseDown(Button, Shift, lx, ly)
 End Sub
 
 Private Sub IVisual_MouseMove(Button As Integer, Shift As Integer, x As Long, y As Long)
+    Dim lx As Single, ly As Single
     If Not IVisual_EffectiveVisible Or Not IVisual_EffectiveEnabled Then Exit Sub
-    Call RaiseMouseMove(Button, Shift, CSng(x - IVisual_GetAbsoluteX()), _
-                       CSng(y - IVisual_GetAbsoluteY()))
+    Call ScreenToLocal(x, y, lx, ly)
+    Call RaiseMouseMove(Button, Shift, lx, ly)
 End Sub
 
 Private Sub IVisual_MouseUp(Button As Integer, Shift As Integer, x As Long, y As Long)
+    Dim lx As Single, ly As Single
     ' A captured press may end after the visual becomes hidden or disabled.
     ' Allow the matching release to reach its original event handler.
-    Call RaiseMouseUp(Button, Shift, CSng(x - IVisual_GetAbsoluteX()), _
-                     CSng(y - IVisual_GetAbsoluteY()))
+    Call ScreenToLocal(x, y, lx, ly)
+    Call RaiseMouseUp(Button, Shift, lx, ly)
 End Sub

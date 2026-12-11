@@ -188,12 +188,11 @@ Public Sub vbFormSetup()
     ' Render the complete visual tree and present the finished bitmap once.
     Call RedrawWidgets
     
+    Call fullScreenForm.CreateDemoWidget
+    
+    
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
-
-    'Call fullScreenForm.PrintVisualCounts
-    
-    Call fullScreenForm.CreateDemoWidget
 
     On Error GoTo 0
     Exit Sub
@@ -724,7 +723,7 @@ Private Sub UnregisterImageEvents(ByVal img As cImageGDIP)
     Dim eventHost As cImageEventHost
 
     If Not mEventHostCollection Is Nothing Then
-        For i = mEventHostCollection.Count To 1 Step -1
+        For i = mEventHostCollection.count To 1 Step -1
             Set eventHost = mEventHostCollection(i)
             If eventHost.bubblingEventImg Is img Then
                 Set eventHost.bubblingEventImg = Nothing
@@ -816,6 +815,40 @@ End Sub
 Public Sub PrintVisualCounts()
     If Root Is Nothing Then Exit Sub
     Debug.Print "Root children: "; Root.ChildCount; _
-                "  Event hosts: "; mEventHostCollection.Count; _
-                "  Cached bitmaps: "; thisImageList.Count
+                "  Event hosts: "; mEventHostCollection.count; _
+                "  Cached bitmaps: "; thisImageList.count
+End Sub
+
+' Stage 8C1: rotate only the demonstration TARDIS, not its Canvas.
+' CreateDemoWidget must have been called first. No new PNGs are needed.
+Public Sub RotateDemoImage(ByVal degrees As Single, _
+                           Optional ByVal useCentre As Boolean = True)
+    Dim img As cImageGDIP
+
+    If mDemoCanvas Is Nothing Then Exit Sub
+    If mDemoCanvas.ChildCount = 0 Then Exit Sub
+    Set img = mDemoCanvas.GetChild(1)
+
+    If useCentre Then
+        img.RotationPointX = img.Width \ 2
+        img.RotationPointY = img.Height \ 2
+    Else
+        img.RotationPointX = 0
+        img.RotationPointY = 0
+    End If
+
+    img.Rotate = degrees
+    Call RedrawWidgets
+End Sub
+
+' Supply coordinates relative to the physical host, not the desktop.
+Public Sub PrintDemoLocal(ByVal x As Long, ByVal y As Long)
+    Dim img As cImageGDIP
+    Dim lx As Single, ly As Single
+
+    If mDemoCanvas Is Nothing Then Exit Sub
+    If mDemoCanvas.ChildCount = 0 Then Exit Sub
+    Set img = mDemoCanvas.GetChild(1)
+    Call img.ScreenToLocal(x, y, lx, ly)
+    Debug.Print "Demo local: "; lx; ly; "  Hit: "; img.HitTest(x, y)
 End Sub
