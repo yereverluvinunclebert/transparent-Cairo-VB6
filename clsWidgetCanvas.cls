@@ -175,7 +175,15 @@ Public Property Get Parent() As IVisual
     Set Parent = m_Base.Parent
 End Property
 Public Property Set Parent(ByVal Value As IVisual)
-    If Not Value Is Nothing Then Err.Raise 5, , "Widget forms must be roots"
+    Dim ancestor As IVisual
+    Dim selfVisual As IVisual
+    Set selfVisual = Me
+    Set ancestor = Value
+    ' Reject self-parenting and ancestor cycles.
+    Do While Not ancestor Is Nothing
+        If ancestor Is selfVisual Then Err.Raise 5, , "Canvas parent cycle"
+        Set ancestor = ancestor.Parent
+    Loop
     Set m_Base.Parent = Value
 End Property
 Private Property Get IVisual_Parent() As IVisual
@@ -237,8 +245,15 @@ Public Sub RemoveChild(ByVal child As IVisual)
 End Sub
 Public Sub RemoveAllChildren()
     Dim child As IVisual
+    Dim childCanvas As clsWidgetCanvas
+    ' Explicitly dismantle nested containers before detaching them.
     Do While m_Children.Count > 0
         Set child = m_Children(m_Children.Count)
+        If TypeOf child Is clsWidgetCanvas Then
+            Set childCanvas = child
+            childCanvas.RemoveAllChildren
+            Set childCanvas = Nothing
+        End If
         RemoveChild child
     Loop
 End Sub

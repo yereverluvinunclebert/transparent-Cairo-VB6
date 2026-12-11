@@ -410,6 +410,8 @@ End Function
 Public Sub thisForm_Unload() ' name follows VB6 standard naming convention
     On Error GoTo Form_Unload_Error
     
+    Call fullScreenForm.ReleaseVisuals
+
     Call SelectObject(dcMemory, hOldBmp) ' releases memory used by any open GDI handles
     Call DeleteObject(hBmpMemory)
     Call DeleteDC(dcMemory)

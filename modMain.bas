@@ -730,16 +730,6 @@ Public Sub addSingleImagesToImageList()
     thisImageList.AddImage "tardis", App.Path & "\tardis.png"
     thisImageList.AddImage "player", App.Path & "\player.png"
     
-    Dim img As clsWidgetImage
-    Set img = New clsWidgetImage
-    
-    img.x = 50
-    img.y = 50
-    img.Width = 100
-    img.Height = 100
-    
-    Root.AddChild img
-            
     On Error GoTo 0
     Exit Sub
 

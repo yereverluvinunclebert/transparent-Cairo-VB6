@@ -97,6 +97,8 @@ Private WithEvents thisWidget As clsWidgetCanvas
 Attribute thisWidget.VB_VarHelpID = -1
 
 Private mEventHostCollection As Collection
+Private mGaugeCanvas As clsWidgetCanvas
+Private Const GAUGE_CANVAS_NAME As String = "CPU gauge"
 
 
 '---------------------------------------------------------------------------------------
@@ -184,13 +186,13 @@ Public Sub vbFormSetup()
     'load the XML image data (previously extracted directly from the PSD)
     Call InitialiseImageSurfacesFromXML
     
+    Call DumpCanvas(Root)
+    
     ' Calls UpdateLayeredWindow with created GDI bitmap
     Call updateScreenUsingGDIPBitmap
     
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
-    
-    Call TestVisualComposition
 
     On Error GoTo 0
     Exit Sub
@@ -236,15 +238,7 @@ End Sub
 Private Sub Form_Unload(Cancel As Integer)
     On Error GoTo Form_Unload_Error
     
-    Dim img As cImageGDIP
-
-    If gPrevWndProc <> 0 Then
-        SetWindowLong Me.hwnd, GWL_WNDPROC, gPrevWndProc
-    End If
-
-    For Each img In gHitTestCollection
-        img.UnlockBitmap
-    Next
+    Call ReleaseVisuals
 
     On Error GoTo 0
     Exit Sub
@@ -263,6 +257,35 @@ End Sub
 
 
 
+
+
+Public Sub ReleaseVisuals()
+    Dim img As cImageGDIP
+
+    ' Stop dispatching mouse messages before releasing visual references.
+    If gPrevWndProc <> 0 Then
+        SetWindowLong Me.hwnd, GWL_WNDPROC, gPrevWndProc
+        gPrevWndProc = 0
+    End If
+    If Not gActiveImage Is Nothing Then
+        ReleaseCapture
+        Set gActiveImage = Nothing
+    End If
+
+    ' Release locks while the native image resources are still valid.
+    If Not gHitTestCollection Is Nothing Then
+        For Each img In gHitTestCollection
+            img.UnlockBitmap
+        Next
+    End If
+
+    ' Break parent/child reference cycles before releasing the containers.
+    If Not Root Is Nothing Then Root.RemoveAllChildren
+    Set mGaugeCanvas = Nothing
+    Set Root = Nothing
+    Set mEventHostCollection = Nothing
+    Set gHitTestCollection = Nothing
+End Sub
 
 
 ' ----------------------------------------------------------------
@@ -334,6 +357,20 @@ Public Sub InitialiseImageSurfacesFromXML()
     windowWidth = MainNode.selectSingleNode("@width").Text
     windowHeight = MainNode.selectSingleNode("@height").Text
 
+    ' The XML layers form one logical widget. Keep its origin at zero
+    ' until hierarchical rendering and hit testing are connected.
+    If mGaugeCanvas Is Nothing Then
+        Set mGaugeCanvas = New clsWidgetCanvas
+        With mGaugeCanvas
+            .Name = GAUGE_CANVAS_NAME
+            .Left = 0
+            .Top = 0
+            .Width = CLng(Val(windowWidth))
+            .Height = CLng(Val(windowHeight))
+        End With
+        Root.AddChild mGaugeCanvas
+    End If
+
     ' get the image values from the XML data, the num results should be non-zero
     Set nodeList = objxmldoc.selectNodes("widget/window/image")
     num_results = nodeList.Length
@@ -392,7 +429,7 @@ Public Sub InitialiseImageSurfacesFromXML()
                     thisImageList.AddImage sName, pngFileToLoad
                         
                     ' create an image object and write it to the full screen bitmap
-                    Call addThisImage(CanvasName, sName, hOffset, vOffset, Width, Height, sName, Opacity, vbNullString, True)
+                    Call addThisImage(GAUGE_CANVAS_NAME, sName, hOffset, vOffset, Width, Height, sName, Opacity, vbNullString, True)
                     
                 Else
                     MsgBox "Error, this PNG resource file seems to be missing " & pngFileToLoad
@@ -452,12 +489,6 @@ Public Sub addImagesToHitAndEventCollections(ByVal img As cImageGDIP)
     
     ' pop each cImageGDIP image wrapped in an event host, now withEvents and event target code into the local event collection,
     mEventHostCollection.Add eventHost
-    
-    Debug.Print img.Name
-Debug.Print "Image:     "; ObjPtr(img)
-Debug.Print "EventHost: "; ObjPtr(eventHost.bubblingEventImg)
-Debug.Print "HitTest:   "; ObjPtr(gHitTestCollection.item( _
-                                  gHitTestCollection.Count))
 
     On Error GoTo 0
     Exit Sub
@@ -511,6 +542,23 @@ addWidgetCanvas_Error:
     
 End Sub
 
+Private Function FindCanvas(ByVal thisName As String) As clsWidgetCanvas
+    If Not Root Is Nothing Then
+        If StrComp(Root.Name, thisName, vbTextCompare) = 0 Then
+            Set FindCanvas = Root
+            Exit Function
+        End If
+    End If
+    If Not mGaugeCanvas Is Nothing Then
+        If StrComp(mGaugeCanvas.Name, thisName, vbTextCompare) = 0 Then
+            Set FindCanvas = mGaugeCanvas
+            Exit Function
+        End If
+    End If
+    Err.Raise 5, "FindCanvas", "Unknown canvas: " & thisName
+End Function
+
+
 '---------------------------------------------------------------------------------------
 ' Procedure : addThisImage
 ' Author    : beededea
@@ -523,8 +571,11 @@ Public Sub addThisImage(ByVal thisCanvasName As String, ByVal thisKey As String,
     
     Dim thisBitmap As Long: thisBitmap = 0
     Dim img As cImageGDIP
+    Dim parentCanvas As clsWidgetCanvas
     
     On Error GoTo addThisImage_Error
+
+    Set parentCanvas = FindCanvas(thisCanvasName)
     
     ' extract a bitmap from the previously populated image list
     thisBitmap = readImageFromDictionary(thisKey)
@@ -547,6 +598,9 @@ Public Sub addThisImage(ByVal thisCanvasName As String, ByVal thisKey As String,
     
     ' adds hit testing and event handling for each layer
     Call addImagesToHitAndEventCollections(img)
+
+    ' Retain the same persistent image in the visual hierarchy.
+    parentCanvas.AddChild img
 
     On Error GoTo 0
     Exit Sub
@@ -585,46 +639,36 @@ addSingleImagesToFullScreenDisplay_Error:
 End Sub
 
 
-Private Sub TestVisualComposition()
+Private Sub DumpCanvas(ByVal canvas As clsWidgetCanvas, _
+                       Optional ByVal depth As Long = 0)
 
-    Dim canvas As clsWidgetCanvas
+    Dim i As Long
+    Dim child As IVisual
+    Dim childCanvas As clsWidgetCanvas
     Dim img As cImageGDIP
-    Dim visual As IVisual
 
-    Set canvas = New clsWidgetCanvas
-    Set img = New cImageGDIP
+    Debug.Print Space$(depth * 4) & canvas.Name & _
+                " [Canvas: " & canvas.ChildCount & " children]"
 
-    canvas.Left = 300
-    canvas.Top = 200
-    canvas.Opacity = 80
+    For i = 1 To canvas.ChildCount
 
-    img.Left = 50
-    img.Top = 25
-    img.Opacity = 50
+        Set child = canvas.GetChild(i)
 
-    Set visual = img
-    Set visual.Parent = canvas
+        If TypeOf child Is clsWidgetCanvas Then
 
-    Debug.Print "Local X: "; img.Left
-    Debug.Print "Local Y: "; img.Top
-    Debug.Print "Absolute X: "; visual.GetAbsoluteX
-    Debug.Print "Absolute Y: "; visual.GetAbsoluteY
-    Debug.Print "Effective opacity: "; visual.EffectiveOpacity
+            Set childCanvas = child
+            Call DumpCanvas(childCanvas, depth + 1)
 
-    canvas.Left = 400
+        ElseIf TypeOf child Is cImageGDIP Then
 
-    Debug.Print "New absolute X: "; visual.GetAbsoluteX
-    Debug.Print "Unchanged local X: "; img.Left
+            Set img = child
 
-    canvas.Visible = False
+            Debug.Print Space$((depth + 1) * 4) & _
+                        img.Name & " [Image]"
 
-    Debug.Print "Image visible: "; img.Visible
-    Debug.Print "Effective visible: "; visual.EffectiveVisible
+        End If
 
-    Set visual.Parent = Nothing
-
-    Set visual = Nothing
-    Set img = Nothing
-    Set canvas = Nothing
+    Next i
 
 End Sub
+
