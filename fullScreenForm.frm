@@ -189,6 +189,8 @@ Public Sub vbFormSetup()
     
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
+    
+    Call TestVisualInterface
 
     On Error GoTo 0
     Exit Sub
@@ -580,4 +582,36 @@ Public Sub addSingleImagesToFullScreenDisplay()
 addSingleImagesToFullScreenDisplay_Error:
 
      MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addSingleImagesToFullScreenDisplay of Module modMain"
+End Sub
+
+
+Private Sub TestVisualInterface()
+
+    Dim img As cImageGDIP
+    Dim visual As IVisual
+
+    Set img = New cImageGDIP
+
+    img.Left = 100
+    img.Top = 200
+    img.Width = 50
+    img.Height = 50
+    img.Opacity = 80
+
+    Set visual = img
+
+    Debug.Print visual.GetAbsoluteX
+    Debug.Print visual.GetAbsoluteY
+    Debug.Print visual.EffectiveVisible
+    Debug.Print visual.EffectiveOpacity
+
+    ' Modify the object through its original interface.
+    img.Left = 150
+
+    ' Examine it through its new interface.
+    Debug.Print visual.GetAbsoluteX
+
+    Set visual = Nothing
+    Set img = Nothing
+
 End Sub

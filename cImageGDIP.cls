@@ -24,6 +24,10 @@ Attribute VB_Exposed = False
 
 Option Explicit
 
+Implements IVisual
+
+Private m_Parent As IVisual
+
 ' local member property holders for this class
 
 Private mLeft As Long
@@ -1170,5 +1174,89 @@ W_Paint_Error:
 End Sub
  
 
+'---------------------------------------------------------------------------------------
+' Stage 2 : IVisual interface implementation.
+' Existing public properties and event dispatch remain unchanged.
+' Parent-relative calculations are temporary until clsVisualBase is introduced.
+'---------------------------------------------------------------------------------------
 
+Private Property Get IVisual_Parent() As IVisual
+    Set IVisual_Parent = m_Parent
+End Property
 
+Private Property Set IVisual_Parent(ByVal Value As IVisual)
+    Set m_Parent = Value
+End Property
+
+Private Property Get IVisual_EffectiveVisible() As Boolean
+    IVisual_EffectiveVisible = mVisible
+    If Not m_Parent Is Nothing Then
+        IVisual_EffectiveVisible = mVisible And m_Parent.EffectiveVisible
+    End If
+End Property
+
+Private Property Get IVisual_EffectiveEnabled() As Boolean
+    IVisual_EffectiveEnabled = mEnabled
+    If Not m_Parent Is Nothing Then
+        IVisual_EffectiveEnabled = mEnabled And m_Parent.EffectiveEnabled
+    End If
+End Property
+
+Private Property Get IVisual_EffectiveOpacity() As Double
+    IVisual_EffectiveOpacity = mOpacity / 100#
+    If Not m_Parent Is Nothing Then
+        IVisual_EffectiveOpacity = IVisual_EffectiveOpacity * m_Parent.EffectiveOpacity
+    End If
+End Property
+
+Private Function IVisual_GetAbsoluteX() As Long
+    IVisual_GetAbsoluteX = mLeft
+    If Not m_Parent Is Nothing Then
+        IVisual_GetAbsoluteX = mLeft + m_Parent.GetAbsoluteX
+    End If
+End Function
+
+Private Function IVisual_GetAbsoluteY() As Long
+    IVisual_GetAbsoluteY = mTop
+    If Not m_Parent Is Nothing Then
+        IVisual_GetAbsoluteY = mTop + m_Parent.GetAbsoluteY
+    End If
+End Function
+
+Private Sub IVisual_Render(ByVal hdc As Long)
+    ' Stage 5: connect the Canvas renderer to a GDI+ Graphics context.
+    ' An HDC is not a GpGraphics handle. Existing Refresh/Paint remains in use.
+    ' Do not silently report success for an unimplemented drawing operation.
+    Err.Raise vbObjectError + 2001, "cImageGDIP.IVisual_Render", _
+              "Hierarchical rendering is deferred until Stage 5."
+End Sub
+
+Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
+    If Not IVisual_EffectiveVisible Or Not IVisual_EffectiveEnabled Then Exit Function
+    If IVisual_EffectiveOpacity <= 0 Then Exit Function
+
+    ' Translate host coordinates into the coordinate space used by legacy HitTest.
+    ' Preserve the existing alpha test and Boolean public method.
+    If HitTest(x - IVisual_GetAbsoluteX() + mLeft, _
+               y - IVisual_GetAbsoluteY() + mTop) Then
+        Set IVisual_HitTest = Me
+    End If
+End Function
+
+Private Sub IVisual_MouseDown(Button As Integer, Shift As Integer, x As Long, y As Long)
+    If Not IVisual_EffectiveVisible Or Not IVisual_EffectiveEnabled Then Exit Sub
+    Call RaiseMouseDown(Button, Shift, CSng(x - IVisual_GetAbsoluteX()), _
+                       CSng(y - IVisual_GetAbsoluteY()))
+End Sub
+
+Private Sub IVisual_MouseMove(Button As Integer, Shift As Integer, x As Long, y As Long)
+    If Not IVisual_EffectiveVisible Or Not IVisual_EffectiveEnabled Then Exit Sub
+    Call RaiseMouseMove(Button, Shift, CSng(x - IVisual_GetAbsoluteX()), _
+                       CSng(y - IVisual_GetAbsoluteY()))
+End Sub
+
+Private Sub IVisual_MouseUp(Button As Integer, Shift As Integer, x As Long, y As Long)
+    If Not IVisual_EffectiveVisible Or Not IVisual_EffectiveEnabled Then Exit Sub
+    Call RaiseMouseUp(Button, Shift, CSng(x - IVisual_GetAbsoluteX()), _
+                     CSng(y - IVisual_GetAbsoluteY()))
+End Sub
