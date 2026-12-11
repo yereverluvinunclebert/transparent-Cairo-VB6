@@ -97,15 +97,15 @@ Public Const HTCAPTION = 2
 ''#End If
 
 ' functions from GDI to transfer an image from Cairo (in this case) to the Windows desktop or a window
-Public Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As Long, ByVal nIndex As Long) As Long
-Public Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As Long) As Long
-Public Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As Long, ByVal nWidth As Long, ByVal nHeight As Long) As Long
+Public Declare Function GetDeviceCaps Lib "gdi32" (ByVal hdc As Long, ByVal nIndex As Long) As Long
+Public Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hdc As Long) As Long
+Public Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hdc As Long, ByVal nWidth As Long, ByVal nHeight As Long) As Long
 'public Declare Function DeleteObject Lib "gdi32" (ByVal hObject As Long) As Long
 'public Declare Function DeleteDC Lib "gdi32" (ByVal hdc As Long) As Long
-Public Declare Function SetDIBits Lib "gdi32" (ByVal hDC As Long, ByVal hBitmap As Long, ByVal uStartScan As Long, ByVal cScanLines As Long, lpvBits As Any, lpbi As BITMAPINFO, ByVal fuColorUse As Long) As Long
+Public Declare Function SetDIBits Lib "gdi32" (ByVal hdc As Long, ByVal hBitmap As Long, ByVal uStartScan As Long, ByVal cScanLines As Long, lpvBits As Any, lpbi As BITMAPINFO, ByVal fuColorUse As Long) As Long
 'public Declare Function ReleaseDC Lib "user32" (ByVal hwnd As Long, ByVal hdc As Long) As Long
 Public Declare Function GetDC Lib "user32" (ByVal hwnd As Long) As Long
-Public Declare Function CreateDIBSection Lib "gdi32.dll" (ByVal hDC As Long, pBitmapInfo As BITMAPINFO, ByVal un As Long, ByRef lplpVoid As Any, ByVal Handle As Long, ByVal dw As Long) As Long
+Public Declare Function CreateDIBSection Lib "gdi32.dll" (ByVal hdc As Long, pBitmapInfo As BITMAPINFO, ByVal un As Long, ByRef lplpVoid As Any, ByVal Handle As Long, ByVal dw As Long) As Long
 
 
 ' vars for the functions above to transfer an image from Cairo (in this case) to the Windows desktop or a window
@@ -186,12 +186,12 @@ End Enum
 '        ByVal nHeightSrc As Long, _
 '        ByVal blendFunc As Long) As Long
 
-Public Declare Function SelectObject Lib "gdi32" (ByVal hDC As Long, ByVal hObject As Long) As Long
+Public Declare Function SelectObject Lib "gdi32" (ByVal hdc As Long, ByVal hObject As Long) As Long
 Public Declare Function DeleteObject Lib "gdi32" (ByVal hObject As Long) As Long
-Public Declare Function DeleteDC Lib "gdi32" (ByVal hDC As Long) As Long
-Public Declare Function ReleaseDC Lib "user32" (ByVal hwnd As Long, ByVal hDC As Long) As Long
+Public Declare Function DeleteDC Lib "gdi32" (ByVal hdc As Long) As Long
+Public Declare Function ReleaseDC Lib "user32" (ByVal hwnd As Long, ByVal hdc As Long) As Long
 
-Public Declare Function GdipCreateFromHDC Lib "GdiPlus.dll" (ByVal hDC As Long, GpGraphics As Long) As Long
+Public Declare Function GdipCreateFromHDC Lib "GdiPlus.dll" (ByVal hdc As Long, GpGraphics As Long) As Long
 Public Declare Function GdipDrawImageRectI Lib "gdiplus" _
     (ByVal Graphics As Long, _
      ByVal image As Long, _
@@ -201,7 +201,7 @@ Public Declare Function GdipDrawImageRectI Lib "gdiplus" _
      ByVal Height As Long) As Long
      
 Public Declare Function GdipDeleteGraphics Lib "GdiPlus.dll" (ByVal Graphics As Long) As Long
-Public Declare Function GdipReleaseDC Lib "GdiPlus.dll" (ByVal Graphics As Long, ByVal hDC As Long) As Long
+Public Declare Function GdipReleaseDC Lib "GdiPlus.dll" (ByVal Graphics As Long, ByVal hdc As Long) As Long
 Public Declare Function GdiplusShutdown Lib "gdiplus" (ByVal Token As Long) As Long
 
 Public Declare Function SetWindowPos Lib "user32.dll" (ByVal hwnd As Long, ByVal hWndInsertAfter As Long, ByVal x As Long, ByVal y As Long, ByVal CX As Long, ByVal CY As Long, ByVal wFlags As Long) As Long
@@ -220,18 +220,18 @@ Public Type BitmapData
 End Type
 
 Public Declare Function GdipBitmapLockBits Lib "gdiplus" ( _
-    ByVal Bitmap As Long, _
+    ByVal bitmap As Long, _
     ByRef RECT As RECT, _
     ByVal flags As Long, _
     ByVal format As Long, _
     ByRef lockedBitmapData As BitmapData) As Long
 
 Public Declare Function GdipBitmapUnlockBits Lib "gdiplus" ( _
-    ByVal Bitmap As Long, _
+    ByVal bitmap As Long, _
     ByRef lockedBitmapData As BitmapData) As Long
 
 Public Const ImageLockModeRead = &H1
 
 Public Declare Function SetCapture Lib "user32" (ByVal hwnd As Long) As Long
 
-Public widgetFormName As String
+Public CanvasName As String

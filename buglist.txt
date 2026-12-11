@@ -41,7 +41,6 @@
 ' Renamed cls and bas filenames to match internal names
 ' MouseUp capture and release implemented
 
-=======
 ' Cairo Problems:
 ' ===============
 '
@@ -82,7 +81,6 @@
 ' Renamed cls and bas filenames to match internal names
 ' MouseUp capture and release implemented
 
->>>>>>> Stashed changes
 ' Tasks?
 ' ======
 
@@ -183,8 +181,5 @@
 '        Set new bitmap
 '        LockBitmap
 
-<<<<<<< Updated upstream
-' GdipBitmapLockBits can act as a future zero-copy bridge between GDI+ LockBits and a Cairo surface, used in high-speed gaming...
-=======
 ' GdipBitmapLockBits can act as a future zero-copy bridge between GDI+ LockBits and a Cairo surface, used in high-speed gaming...ddressOf callbacks safely; VB6 cannot
->>>>>>> Stashed changes
+

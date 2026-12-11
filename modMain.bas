@@ -10,7 +10,8 @@ Attribute VB_Name = "modMain"
 
 Option Explicit
 
-
+Public Root As clsWidgetCanvas
+  
   
 '---------------------------------------------------------------------------------------
 ' Procedure : Main
@@ -51,25 +52,25 @@ Option Explicit
 
 
 '---------------------------------------------------------------------------------------
-' Procedure : setMainFormDimensions
+' Procedure : setInvisibleFormDimensions
 ' Author    : beededea
 ' Date      : 31/10/2025
 ' Purpose   : set the main form upon which the dock resides to the size of the whole monitor, has to be done in twips
 '---------------------------------------------------------------------------------------
 '
-Public Sub setMainFormDimensions()
+Public Sub setInvisibleFormDimensions()
     '
-    On Error GoTo setMainFormDimensions_Error
+    On Error GoTo setInvisibleFormDimensions_Error
 
-    baseForm.Height = screenHeightTwips
-    baseForm.Width = screenWidthTwips
+    fullScreenForm.Height = screenHeightTwips
+    fullScreenForm.Width = screenWidthTwips
 
     On Error GoTo 0
     Exit Sub
 
-setMainFormDimensions_Error:
+setInvisibleFormDimensions_Error:
 
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure setMainFormDimensions of Form dock"
+     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure setInvisibleFormDimensions of Form dock"
 
 End Sub
 
@@ -140,15 +141,15 @@ Public Sub setWindowCharacteristics(ByVal rDzOrderMode As String, ByVal thisOpac
     On Error GoTo setWindowCharacteristics_Error
     
     'set the transparency of the underlying form with click through
-    windowLngReturn = GetWindowLong(baseForm.hwnd, GWL_EXSTYLE)
-    SetWindowLong baseForm.hwnd, GWL_EXSTYLE, windowLngReturn Or WS_EX_LAYERED
+    windowLngReturn = GetWindowLong(fullScreenForm.hwnd, GWL_EXSTYLE)
+    SetWindowLong fullScreenForm.hwnd, GWL_EXSTYLE, windowLngReturn Or WS_EX_LAYERED
     
     If rDzOrderMode = "0" Then
-        SetWindowPos baseForm.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE
+        SetWindowPos fullScreenForm.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE
     ElseIf rDzOrderMode = "1" Then
-        SetWindowPos baseForm.hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE
+        SetWindowPos fullScreenForm.hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE
     ElseIf rDzOrderMode = "2" Then
-        SetWindowPos baseForm.hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE
+        SetWindowPos fullScreenForm.hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE
     End If
     
     ' point structure that specifies the location of the layer updated in UpdateLayeredWindow
@@ -192,7 +193,7 @@ Public Sub createGDIStructures()
     ' Set the bitmap characteristics for use in SetDIBits later
     bmpInfo.bmpHeader.biSize = Len(bmpInfo.bmpHeader)
     bmpInfo.bmpHeader.biBitCount = 32
-    bmpInfo.bmpHeader.biHeight = baseForm.ScaleHeight
+    bmpInfo.bmpHeader.biHeight = fullScreenForm.ScaleHeight
     bmpInfo.bmpHeader.biWidth = screenWidthPixels
     bmpInfo.bmpHeader.biPlanes = 1
     bmpInfo.bmpHeader.biSizeImage = bmpInfo.bmpHeader.biWidth * bmpInfo.bmpHeader.biHeight * (bmpInfo.bmpHeader.biBitCount / 8)
@@ -708,6 +709,45 @@ drawAlphaPngCairo_Error:
      MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure drawAlphaPngCairo of Form frmMain"
 End Sub
 
+
+
+
+
+
+
+'---------------------------------------------------------------------------------------
+' Procedure : addSingleImagesToImageList
+' Author    : beededea
+' Date      : 13/03/2026
+' Purpose   : addition of any single images required that are not within the PSD-derived XML
+'             inserts the image into a dictionary, in this case Christian Buse's VBA dictionary replacement
+'---------------------------------------------------------------------------------------
+'
+Public Sub addSingleImagesToImageList()
+    
+    On Error GoTo addSingleImagesToImageList_Error
+
+    thisImageList.AddImage "tardis", App.Path & "\tardis.png"
+    thisImageList.AddImage "player", App.Path & "\player.png"
+    
+    Dim img As clsWidgetImage
+    Set img = New clsWidgetImage
+    
+    img.x = 50
+    img.y = 50
+    img.Width = 100
+    img.Height = 100
+    
+    Root.AddChild img
+            
+    On Error GoTo 0
+    Exit Sub
+
+addSingleImagesToImageList_Error:
+
+     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addSingleImagesToImageList of Module modMain"
+
+End Sub
 
 
 

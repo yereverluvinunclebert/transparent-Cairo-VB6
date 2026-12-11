@@ -6,13 +6,13 @@ BEGIN
   DataSourceBehavior  = 0  'vbNone
   MTSTransactionMode  = 0  'NotAnMTSObject
 END
-Attribute VB_Name = "clsWidgetForm"
+Attribute VB_Name = "clsWidgetCanvas"
 Attribute VB_GlobalNameSpace = False
 Attribute VB_Creatable = True
 Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 '---------------------------------------------------------------------------------------
-' Module    : clsWidgetForm
+' Module    : clsWidgetCanvas
 ' Author    : beededea
 ' Date      : 20/11/2025
 ' Purpose   : A class that encapsulates the properties of a 'widgetForm'.
@@ -170,6 +170,7 @@ Public Property Let RotationPointY(ByVal Value As Long)
     m_RotationPointY = Value
 End Property
 
+
 Public Property Get Parent() As IVisual
     Set Parent = m_Base.Parent
 End Property
@@ -195,6 +196,9 @@ End Property
 Private Property Get IVisual_EffectiveEnabled() As Boolean
     IVisual_EffectiveEnabled = EffectiveEnabled
 End Property
+
+
+
 Public Property Get EffectiveOpacity() As Double
     EffectiveOpacity = m_Base.EffectiveOpacity
 End Property

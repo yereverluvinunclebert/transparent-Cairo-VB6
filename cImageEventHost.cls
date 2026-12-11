@@ -26,7 +26,7 @@ Option Explicit
 'give events to the incoming image nestling in the event collection
 Public WithEvents bubblingEventImg As cImageGDIP
 Attribute bubblingEventImg.VB_VarHelpID = -1
-Public Index As Long   ' optional (for identification)
+Public index As Long   ' optional (for identification)
 Public Name As String  ' optional (for identification)
 
 '---------------------------------------------------------------------------------------
@@ -509,7 +509,7 @@ Private Sub tardis_mouseDown(ByRef Sender As String)
 
     ' MsgBox ("Form will close now - pressed " & Sender)
 
-    Call thisForm_Unload
+    ' Call thisForm_Unload
     
    On Error GoTo 0
    Exit Sub

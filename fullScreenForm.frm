@@ -1,5 +1,5 @@
 VERSION 5.00
-Begin VB.Form baseForm 
+Begin VB.Form fullScreenForm 
    BorderStyle     =   0  'None
    ClientHeight    =   3135
    ClientLeft      =   0
@@ -20,37 +20,43 @@ Begin VB.Form baseForm
       Width           =   2145
    End
 End
-Attribute VB_Name = "baseForm"
+Attribute VB_Name = "fullScreenForm"
 Attribute VB_GlobalNameSpace = False
 Attribute VB_Creatable = False
 Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = False
 '---------------------------------------------------------------------------------------
-' Module    : baseForm
+' Module    : fullScreenForm
 ' Author    : beededea
 ' Date      : 29/03/2026
-' Purpose   :
+' Purpose   : fullScreenForm.form_load         The main program entry point
 '---------------------------------------------------------------------------------------
-
-' baseForm.form_load         The main program entry point
-
+'
 ' Main program classes & modules:
-'   baseForm                 The main VB6 form that provides the main program entry point. Invisible and used solely as a code holder for some routines.
+'   fullScreenForm        The main VB6 form that provides the main program entry point. The form itself is invisible and used solely as a code holder for some routines.
 '   cImageGDIP            The main class that provides the image properties, hit testing and raising events, uses GDI+ to paint.
 '   cImageEventHost       Eventhost bridge class to capture/enable withEvents for all the images of type cImageGDIP within the collection.
 '   MenuForm              Not visible at runtime, provides a right click menu to the main form.
 '   modAPIDeclarations    Module containing all the API declarations specific to this program not already declared elsewhere.
 '   modMain               This module, containing useful public routines used by this program
-'   modSubClass           This module sub classes baseForm to intercept mouse-move and mouse-down messages, performs hit-tests and raises events.
+'   modSubClass           This module sub classes fullScreenForm to intercept mouse-move and mouse-down messages, performs hit-tests and raises events.
 '   modWindowAPI          Module that may provide a user-created window rather than a VB6 form (currently unused).
-'   clsWidgetForm         Parent form for the
 
 ' Supporting classes & modules:
-'   cGdipImageList        Wrapper class giving a 'Richclient' imageList interface to a collection whilst using GDI+ to load, resize and read images from it.
+
+'   cGdipImageList        Wrapper class for VB6 alone giving a 'Richclient' imageList interface to a collection whilst using GDI+ to load, resize and read images from it.
 '   cTBImageList          As above but using a native TwinBasic collection whilst still using GDI+ to resize images where needed.
 '   Dictionary            Christian Buse's Scripting.Dictionary (collection) replacement.
 '   mGDIPImageList        Module to support cGdipImageList & cTBImageList, subs, functions and API declarations.
+
 '   cImageEventHost       An event bridge helper class between the collection of images and the cImageGDIP image types to sink events.
+
+'   clsWidgetCanvas       A fundamental canvas object acting as a parent for the child images using the IVisual interface to implement common methods and properties in clsvisualBase.cls
+'                         an equivalent to the
+'   clsWidgetImage        A class for the child images using the same IVisual interface to implement common methods and properties in clsvisualBase
+'   IVisual               Defines the Base Visual Object interface class that is used by both clsWidgetCanvas and clsWidgetImage.
+'   clsVisualBase         A supporting class that contains the logic for positioning/handling of either a canvas or an image maintaining their positional and other relationships to its parent
+'                         through the use of the common Ivisual interface that is implemented within both clsWidgetCanvas and clsWidgetImage.
 
 ' The critical parts of this program are:
 
@@ -60,6 +66,8 @@ Attribute VB_Exposed = False
 ' SubclassProc - the routine from which all hit tests and event trapping is initiated.
 
 ' Description:
+
+' Transparent Cairo, despite what the name says it is currently a lightweight GDI+ widget engine, Cairo will come later.
 
 ' Program uses GDI+ to read transparent PNGs from a folder into a dictionary. The details of each image are stored in an XML file,
 ' which is read line by line and used to identify and place each transparent image layer on screen in the correct location and order.
@@ -86,13 +94,13 @@ Attribute VB_Exposed = False
 
 Option Explicit
 
-Private WithEvents thisWidget As clsWidgetForm
+Private WithEvents thisWidget As clsWidgetCanvas
 Attribute thisWidget.VB_VarHelpID = -1
 Private WithEvents thisGDIPimage As cImageGDIP
 Attribute thisGDIPimage.VB_VarHelpID = -1
 
 Private mEventHostCollection As Collection
-Private Root As clsWidgetForm
+
 
 '---------------------------------------------------------------------------------------
 ' Procedure : Form_Load
@@ -112,7 +120,7 @@ Private Sub Form_Load()
 
 Form_Load_Error:
 
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_Load of Form baseForm"
+     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_Load of Form fullScreenForm"
 
 End Sub
 
@@ -121,7 +129,7 @@ End Sub
 ' Procedure : vbFormSetup
 ' Author    : beededea
 ' Date      : 16/03/2026
-' Purpose   : Used by VB6 baseForm.Form_Load or user-created custom form via Main
+' Purpose   : Used by VB6 fullScreenForm.Form_Load or user-created custom form via Main
 '---------------------------------------------------------------------------------------
 Public Sub vbFormSetup()
 
@@ -130,13 +138,13 @@ Public Sub vbFormSetup()
 
     On Error GoTo vbFormSetup_Error
 
-    hVBFormHwnd = baseForm.hwnd
-    thisHDC = baseForm.hdc
+    hVBFormHwnd = fullScreenForm.hwnd
+    thisHDC = fullScreenForm.hdc
     sWidgetOpacity = "100"
     sWidgetZOrder = "2"
-    widgetFormName = "Transparent Cairo"
+    CanvasName = "Transparent Cairo"
     
-    'Set thisWidget = New clsWidgetForm
+    Set Root = New clsWidgetCanvas
     Set thisGDIPimage = New cImageGDIP
         
     ' standard VB6 collections used for hit testing and event capture
@@ -144,8 +152,8 @@ Public Sub vbFormSetup()
     Set mEventHostCollection = New Collection
     
     ' subclass the form to capture events
-    gFormHwnd = baseForm.hwnd
-    gPrevWndProc = SetWindowLong(baseForm.hwnd, GWL_WNDPROC, AddressOf SubclassProc)
+    gFormHwnd = fullScreenForm.hwnd
+    gPrevWndProc = SetWindowLong(fullScreenForm.hwnd, GWL_WNDPROC, AddressOf SubclassProc)
     
     ' check the selected monitor properties and determine the number of twips per pixel for this screen
     Call monitorProperties
@@ -154,23 +162,23 @@ Public Sub vbFormSetup()
     Call resolveVB6SizeBug ' requires MonitorProperties to be in place above to assign a value to screenTwipsPerPixelY
     
     'set the main form upon which the dock resides to the size of the whole monitor, has to be done in twips
-    Call setMainFormDimensions
+    Call setInvisibleFormDimensions
+        
+    ' update some characteristics for the underlying invisible form
+    Call setWindowCharacteristics(sWidgetZOrder, sWidgetOpacity)
     
     ' Initialises GDI Plus
     Call initialiseGDIPStartup
     
-    ' update some characteristics for the underlying invisible form
-    Call setWindowCharacteristics(sWidgetZOrder, sWidgetOpacity)
-    
     ' sets bmpInfo object to create a bitmap of the whole screen size and get a handle to the Device Context
     Call createGDIStructures
     
-    ' create a 'form' root object
-    Call addThisForm("Transparent Cairo", 0, 0, 900, 750, 100, vbNullString, True)
+    ' create a canvas root object
+    Call addWidgetCanvas(CanvasName, 0, 0, 900, 750, 100, vbNullString, True)
     
     ' add single images to image list (dictionary)
     Call addSingleImagesToImageList
-                  
+
     'creates a bitmap section in memory that applications can write to directly
     Call createNewGDIPBitmap ' clears the whole previously drawn image section and any animation can continue
     
@@ -179,19 +187,9 @@ Public Sub vbFormSetup()
     
     'load the XML image data (previously extracted directly from the PSD)
     Call InitialiseImageSurfacesFromXML
-
+    
     ' Calls UpdateLayeredWindow with created GDI bitmap
     Call updateScreenUsingGDIPBitmap
-        
-    Dim img As clsWidgetImage
-    Set img = New clsWidgetImage
-    
-    img.x = 50
-    img.y = 50
-    img.Width = 100
-    img.Height = 100
-    
-    Root.AddChild img
     
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
@@ -224,7 +222,7 @@ Private Sub Form_MouseUp(Button As Integer, Shift As Integer, x As Single, y As 
 
 Form_MouseUp_Error:
 
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_MouseUp of Form baseForm"
+     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_MouseUp of Form fullScreenForm"
 
 End Sub
 
@@ -257,7 +255,7 @@ Form_Unload_Error:
 
     With Err
          If .Number <> 0 Then
-            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_Unload of Form baseForm"
+            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_Unload of Form fullScreenForm"
             Resume Next
           End If
     End With
@@ -266,101 +264,6 @@ End Sub
     
 
 
-'---------------------------------------------------------------------------------------
-' Procedure : addSingleImagesToImageList
-' Author    : beededea
-' Date      : 13/03/2026
-' Purpose   : addition of any single images required that are not within the PSD-derived XML
-'             inserts the image into a dictionary, in this case Christian Buse's VBA dictionary replacement
-'---------------------------------------------------------------------------------------
-'
-Public Sub addSingleImagesToImageList()
-    
-    On Error GoTo addSingleImagesToImageList_Error
-
-    thisImageList.AddImage "tardis", App.Path & "\tardis.png"
-    thisImageList.AddImage "player", App.Path & "\player.png"
-            
-    On Error GoTo 0
-    Exit Sub
-
-addSingleImagesToImageList_Error:
-
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addSingleImagesToImageList of Module modMain"
-
-End Sub
-    
-'---------------------------------------------------------------------------------------
-' Procedure : addSingleImagesToFullScreenDisplay
-' Author    : beededea
-' Date      : 18/03/2026
-' Purpose   : paint the images using GDI+ extracting the image from the pre-loaded dictionary/imageList
-'             populate the hitlist collection with an image and size/location parameters
-'             populate the event collection
-'---------------------------------------------------------------------------------------
-'
-Public Sub addSingleImagesToFullScreenDisplay()
-    
-    On Error GoTo addSingleImagesToFullScreenDisplay_Error
-
-    Call addThisImage(widgetFormName, "tardis", 750, 250, 200, 200, "tardis", 100, vbNullString, True)
-    Call addThisImage(widgetFormName, "player", 950, 250, 200, 200, "player", 100, vbNullString, True)
-
-    On Error GoTo 0
-    Exit Sub
-
-addSingleImagesToFullScreenDisplay_Error:
-
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addSingleImagesToFullScreenDisplay of Module modMain"
-End Sub
-
-
-'---------------------------------------------------------------------------------------
-' Procedure : addThisImage
-' Author    : beededea
-' Date      : 27/03/2026
-' Purpose   : From the previously populated image list, creates an image of type cImageGDIP with associated properties,
-'             then adds hit testing and event handling for each layer
-'---------------------------------------------------------------------------------------
-'
-Private Sub addThisImage(ByVal thisWidgetFormName As String, ByVal thisKey As String, ByVal thisX As Long, ByVal thisY As Long, ByVal thisWidth As Long, ByVal thisHeight As Long, ByVal thisName As String, ByVal thisOpacity As Integer, ByVal thisTooltip As String, ByVal thisRefresh As Boolean)
-    
-    Dim thisBitmap As Long: thisBitmap = 0
-    
-    On Error GoTo addThisImage_Error
-    
-    ' extract a bitmap from the previously populated image list
-    thisBitmap = readImageFromDictionary(thisKey)
-    
-    ' creates an image of type cImageGDIP with associated properties
-    With thisGDIPimage
-        .bitmap = thisBitmap
-        .Left = thisX
-        .Top = thisY
-        .Width = thisWidth
-        .Height = thisHeight
-        .Name = thisName
-        .Opacity = thisOpacity
-        .Tooltip = thisTooltip
-        If thisRefresh = True Then .Refresh
-    End With
-    
-    ' adds hit testing and event handling for each layer
-    Call addImagesToHitAndEventCollections(thisBitmap, thisName, thisX, thisY, thisWidth, thisHeight)
-
-    On Error GoTo 0
-    Exit Sub
-
-addThisImage_Error:
-
-    With Err
-         If .Number <> 0 Then
-            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addThisImage of Form baseForm"
-            Resume Next
-          End If
-    End With
-    
-End Sub
 
 
 
@@ -491,8 +394,8 @@ Public Sub InitialiseImageSurfacesFromXML()
                     thisImageList.AddImage sName, pngFileToLoad
                         
                     ' create an image object and write it to the full screen bitmap
-                    Call addThisImage(widgetFormName, sName, hOffset, vOffset, Width, Height, sName, Opacity, vbNullString, True)
-
+                    Call addThisImage(CanvasName, sName, hOffset, vOffset, Width, Height, sName, Opacity, vbNullString, True)
+                    
                 Else
                     MsgBox "Error, this PNG resource file seems to be missing " & pngFileToLoad
                 End If
@@ -570,28 +473,28 @@ Public Sub addImagesToHitAndEventCollections(ByVal bmp As Long, ByVal thisName A
 
 addImagesToHitAndEventCollections_Error:
 
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addImagesToHitAndEventCollections of Form baseForm"
+     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addImagesToHitAndEventCollections of Form fullScreenForm"
 
 End Sub
 
 
 '---------------------------------------------------------------------------------------
-' Procedure : addThisForm
+' Procedure : addWidgetCanvas
 ' Author    : beededea
 ' Date      : 27/03/2026
-' Purpose   : creates an Form of type clsWidgetForm with associated properties,
+' Purpose   : creates an Form of type clsWidgetCanvas with associated properties,
 
 '---------------------------------------------------------------------------------------
 '
-Private Sub addThisForm(ByVal thisName As String, ByVal thisX As Long, ByVal thisY As Long, ByVal thisWidth As Long, ByVal thisHeight As Long, ByVal thisOpacity As Integer, ByVal thisTooltip As String, ByVal thisRefresh As Boolean)
+Private Sub addWidgetCanvas(ByVal thisName As String, ByVal thisX As Long, ByVal thisY As Long, ByVal thisWidth As Long, ByVal thisHeight As Long, ByVal thisOpacity As Integer, ByVal thisTooltip As String, ByVal thisRefresh As Boolean)
     
-    On Error GoTo addThisForm_Error
+    On Error GoTo addWidgetCanvas_Error
     
-    Set Root = New clsWidgetForm
+    'Set Root = New clsWidgetCanvas
     'Root.x = 100
     'Root.y = 100
         
-    ' creates a widget of type clsWidgetForm with associated properties
+    ' creates a widget of type clsWidgetCanvas with associated properties
     With Root
         .Left = thisX
         .Top = thisY
@@ -606,13 +509,87 @@ Private Sub addThisForm(ByVal thisName As String, ByVal thisX As Long, ByVal thi
     On Error GoTo 0
     Exit Sub
 
-addThisForm_Error:
+addWidgetCanvas_Error:
 
     With Err
          If .Number <> 0 Then
-            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addThisForm of Form baseForm"
+            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addWidgetCanvas of Form fullScreenForm"
             Resume Next
           End If
     End With
     
+End Sub
+
+'---------------------------------------------------------------------------------------
+' Procedure : addThisImage
+' Author    : beededea
+' Date      : 27/03/2026
+' Purpose   : From the previously populated image list, creates an image of type cImageGDIP with associated properties,
+'             then adds hit testing and event handling for each layer
+'---------------------------------------------------------------------------------------
+'
+Public Sub addThisImage(ByVal thisCanvasName As String, ByVal thisKey As String, ByVal thisX As Long, ByVal thisY As Long, ByVal thisWidth As Long, ByVal thisHeight As Long, ByVal thisName As String, ByVal thisOpacity As Integer, ByVal thisTooltip As String, ByVal thisRefresh As Boolean)
+    
+    Dim thisBitmap As Long: thisBitmap = 0
+    
+    On Error GoTo addThisImage_Error
+    
+    ' extract a bitmap from the previously populated image list
+    thisBitmap = readImageFromDictionary(thisKey)
+    
+    ' creates an image object of type cImageGDIP with associated properties
+    With thisGDIPimage
+        .bitmap = thisBitmap
+        .Left = thisX
+        .Top = thisY
+        .Width = thisWidth
+        .Height = thisHeight
+        .Name = thisName
+        .Opacity = thisOpacity
+        .Tooltip = thisTooltip
+        If thisRefresh = True Then .Refresh
+    End With
+    
+    ' adds hit testing and event handling for each layer
+    Call addImagesToHitAndEventCollections(thisBitmap, thisName, thisX, thisY, thisWidth, thisHeight)
+
+    On Error GoTo 0
+    Exit Sub
+
+addThisImage_Error:
+
+    With Err
+         If .Number <> 0 Then
+            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addThisImage of Form fullScreenForm"
+            Resume Next
+          End If
+    End With
+    
+End Sub
+
+
+
+    
+'---------------------------------------------------------------------------------------
+' Procedure : addSingleImagesToFullScreenDisplay
+' Author    : beededea
+' Date      : 18/03/2026
+' Purpose   : paint the images using GDI+ extracting the image from the pre-loaded dictionary/imageList
+'             populate the hitlist collection with an image and size/location parameters
+'             populate the event collection
+'---------------------------------------------------------------------------------------
+'
+Public Sub addSingleImagesToFullScreenDisplay()
+    
+    On Error GoTo addSingleImagesToFullScreenDisplay_Error
+
+    Call addThisImage(CanvasName, "tardis", 750, 250, 200, 200, "tardis", 100, vbNullString, True)
+    Call addThisImage(CanvasName, "player", 950, 250, 200, 200, "player", 100, vbNullString, True)
+
+    On Error GoTo 0
+    Exit Sub
+
+addSingleImagesToFullScreenDisplay_Error:
+
+     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addSingleImagesToFullScreenDisplay of Module modMain"
 End Sub
