@@ -35,10 +35,68 @@ Public gFormHwnd As Long
 
 Public gActiveVisual As IVisual
 
+' Drag state is separate from ordinary image mouse capture.
+Private mDragCanvas As clsWidgetCanvas
+Private mDragOffsetX As Long
+Private mDragOffsetY As Long
+
+' The nearest opted-in Canvas is the drag target. A locked target
+' does not fall through to an outer Canvas. Never drag the root.
+Private Function FindDragCanvas(ByVal visual As IVisual) As clsWidgetCanvas
+    Dim ancestor As IVisual
+    Dim canvas As clsWidgetCanvas
+    Set ancestor = visual.Parent
+    Do While Not ancestor Is Nothing
+        If TypeOf ancestor Is clsWidgetCanvas Then
+            Set canvas = ancestor
+            If canvas Is Root Then Exit Function
+            If canvas.Draggable Then
+                If canvas.Locked = 0 Then Set FindDragCanvas = canvas
+                Exit Function
+            End If
+        End If
+        Set ancestor = ancestor.Parent
+    Loop
+End Function
+
+Private Sub ClearDragState()
+    Set mDragCanvas = Nothing
+    mDragOffsetX = 0
+    mDragOffsetY = 0
+End Sub
+
+Private Sub UpdateCanvasDrag(ByVal x As Long, ByVal y As Long)
+    Dim parent As IVisual
+    Dim newX As Long, newY As Long
+
+    If mDragCanvas Is Nothing Then Exit Sub
+    If Not mDragCanvas.Draggable Or mDragCanvas.Locked <> 0 Or _
+       Not mDragCanvas.EffectiveVisible Or Not mDragCanvas.EffectiveEnabled Or _
+       mDragCanvas.EffectiveOpacity = 0 Then
+        Call CancelVisualCapture(gFormHwnd)
+        Exit Sub
+    End If
+
+    ' Convert the desired absolute origin into parent-local coordinates.
+    newX = x - mDragOffsetX
+    newY = y - mDragOffsetY
+    Set parent = mDragCanvas.Parent
+    If Not parent Is Nothing Then
+        newX = newX - parent.GetAbsoluteX
+        newY = newY - parent.GetAbsoluteY
+    End If
+
+    If newX = mDragCanvas.Left And newY = mDragCanvas.Top Then Exit Sub
+    mDragCanvas.Left = newX
+    mDragCanvas.Top = newY
+    Call RedrawWidgets
+End Sub
+
 ' Release only capture belonging to our window. Clear the reference first,
 ' because ReleaseCapture can synchronously send WM_CAPTURECHANGED.
 Public Sub CancelVisualCapture(ByVal hwnd As Long)
     Set gActiveVisual = Nothing
+    Call ClearDragState
     If GetCapture() = hwnd Then Call ReleaseCapture
 End Sub
 
@@ -74,8 +132,19 @@ Public Function SubclassProc(ByVal hwnd As Long, ByVal Msg As Long, _
 
             Select Case Msg
                 Case WM_LBUTTONDOWN
+                    If Not mDragCanvas Is Nothing Or Not gActiveVisual Is Nothing Then Call CancelVisualCapture(hwnd)
                     If Not Root Is Nothing Then Set visual = Root.HitTest(x, y)
                     If Not visual Is Nothing Then
+                        If (shift And 1) <> 0 Then
+                            Set mDragCanvas = FindDragCanvas(visual)
+                            If Not mDragCanvas Is Nothing Then
+                                mDragOffsetX = x - mDragCanvas.GetAbsoluteX
+                                mDragOffsetY = y - mDragCanvas.GetAbsoluteY
+                                Call SetCapture(hwnd)
+                                If GetCapture() <> hwnd Then Call ClearDragState
+                                GoTo ForwardMessage
+                            End If
+                        End If
                         Set gActiveVisual = visual
                         Call SetCapture(hwnd)
                         If GetCapture() <> hwnd Then Set gActiveVisual = Nothing
@@ -84,6 +153,14 @@ Public Function SubclassProc(ByVal hwnd As Long, ByVal Msg As Long, _
                     End If
 
                 Case WM_MOUSEMOVE
+                    If Not mDragCanvas Is Nothing Then
+                        If (button And 1) <> 0 And GetCapture() = hwnd Then
+                            Call UpdateCanvasDrag(x, y)
+                        Else
+                            Call CancelVisualCapture(hwnd)
+                        End If
+                        GoTo ForwardMessage
+                    End If
                     ' During capture, send movement to the original pressed visual.
                     If Not gActiveVisual Is Nothing Then
                         Set visual = gActiveVisual
@@ -93,6 +170,11 @@ Public Function SubclassProc(ByVal hwnd As Long, ByVal Msg As Long, _
                     If Not visual Is Nothing Then Call visual.MouseMove(button, shift, x, y)
 
                 Case WM_LBUTTONUP
+                    If Not mDragCanvas Is Nothing Then
+                        Call UpdateCanvasDrag(x, y)
+                        Call CancelVisualCapture(hwnd)
+                        GoTo ForwardMessage
+                    End If
                     ' MouseUp does not depend upon another successful hit test.
                     Set visual = gActiveVisual
                     If Not visual Is Nothing Then
@@ -105,6 +187,7 @@ Public Function SubclassProc(ByVal hwnd As Long, ByVal Msg As Long, _
         Case WM_CAPTURECHANGED
             ' Another window took capture. Do not reacquire it here.
             Set gActiveVisual = Nothing
+            Call ClearDragState
 
         Case WM_CANCELMODE
             Call CancelVisualCapture(hwnd)

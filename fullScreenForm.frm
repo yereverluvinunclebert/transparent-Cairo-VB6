@@ -361,6 +361,7 @@ Public Sub InitialiseImageSurfacesFromXML()
         Set mGaugeCanvas = New clsWidgetCanvas
         With mGaugeCanvas
             .Name = GAUGE_CANVAS_NAME
+            .Draggable = True
             .Left = 0
             .Top = 0
             .Width = CLng(Val(windowWidth))

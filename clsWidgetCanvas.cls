@@ -29,6 +29,7 @@ Private m_Tooltip As String
 Private m_ScaleSize As Single
 Private m_Rotate As Single
 Private m_Locked As Long
+Private m_Draggable As Boolean
 Private m_RotationPointX As Long
 Private m_RotationPointY As Long
 Private m_Children As Collection
@@ -144,6 +145,14 @@ End Property
 
 Public Property Let Rotate(ByVal Value As Single)
     m_Rotate = Value
+End Property
+
+Public Property Get Draggable() As Boolean
+    Draggable = m_Draggable
+End Property
+
+Public Property Let Draggable(ByVal Value As Boolean)
+    m_Draggable = Value
 End Property
 
 Public Property Get Locked() As Long
