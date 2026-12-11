@@ -407,67 +407,8 @@ End Function
 ' Purpose   : the standard form unload routine called from several places
 '---------------------------------------------------------------------------------------
 '
-Public Sub thisForm_Unload() ' name follows VB6 standard naming convention
-    On Error GoTo Form_Unload_Error
-    
-    Call fullScreenForm.ReleaseVisuals
-
-    Call SelectObject(dcMemory, hOldBmp) ' releases memory used by any open GDI handles
-    Call DeleteObject(hBmpMemory)
-    Call DeleteDC(dcMemory)
-    Call ReleaseDC(hVBFormHwnd, dcMemory)
-    
-    If gdipFullScreenBitmap Then
-        Call GdipReleaseDC(gdipFullScreenBitmap, dcMemory)
-        Call GdipDeleteGraphics(gdipFullScreenBitmap)
-    End If
-    If imageBitmap Then Call GdipDisposeImage(imageBitmap)
-    If lngGDI Then Call GdiplusShutdown(lngGDI)
-    
-    Call unloadAllForms(True)
-
-    On Error GoTo 0
-    Exit Sub
-
-Form_Unload_Error:
-
-    With Err
-         If .Number <> 0 Then
-            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_Unload of Class Module module1"
-            Resume Next
-          End If
-    End With
-End Sub
-
-'---------------------------------------------------------------------------------------
-' Procedure : unloadAllForms
-' Author    : beededea
-' Date      : 28/06/2023
-' Purpose   : unload all VB6 and RichClient5 forms
-'---------------------------------------------------------------------------------------
-'
-Private Sub unloadAllForms(ByVal endItAll As Boolean)
-    
-   On Error GoTo unloadAllForms_Error
-   
-    ' stop all VB6 timers in the timer form
-    
-    ' unload the native VB6 forms
-    
-    'Unload frmMessage
-
-    ' remove all variable references to each VB6 form in turn
-    
-    'Set widgetPrefs = Nothing
-
-    On Error Resume Next
-    
-    If endItAll = True Then End
-
-   On Error GoTo 0
-   Exit Sub
-
-unloadAllForms_Error:
-
-    MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure unloadAllForms of Module Module1"
+Public Sub thisForm_Unload()
+    ' Use the normal VB6 lifecycle for the physical host.
+    ' Form_Unload owns the actual engine cleanup.
+    Unload fullScreenForm
 End Sub

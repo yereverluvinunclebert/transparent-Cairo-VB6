@@ -53,10 +53,9 @@ Attribute VB_Exposed = False
 
 '   clsWidgetCanvas       A fundamental canvas object acting as a parent for the child images using the IVisual interface to implement common methods and properties in clsvisualBase.cls
 '                         an equivalent to the
-'   clsWidgetImage        A class for the child images using the same IVisual interface to implement common methods and properties in clsvisualBase
-'   IVisual               Defines the Base Visual Object interface class that is used by both clsWidgetCanvas and clsWidgetImage.
+'   IVisual               Defines the Base Visual Object interface class that is used by both clsWidgetCanvas and cImageGDIP.
 '   clsVisualBase         A supporting class that contains the logic for positioning/handling of either a canvas or an image maintaining their positional and other relationships to its parent
-'                         through the use of the common Ivisual interface that is implemented within both clsWidgetCanvas and clsWidgetImage.
+'                         through the use of the common Ivisual interface that is implemented within both clsWidgetCanvas and cImageGDIP.
 
 ' The critical parts of this program are:
 
@@ -92,9 +91,6 @@ Attribute VB_Exposed = False
 ' Joaquim - Color Matrix
 
 Option Explicit
-
-Private WithEvents thisWidget As clsWidgetCanvas
-Attribute thisWidget.VB_VarHelpID = -1
 
 Private mEventHostCollection As Collection
 Private mGaugeCanvas As clsWidgetCanvas
@@ -164,14 +160,15 @@ Public Sub vbFormSetup()
     ' update some characteristics for the underlying invisible form
     Call setWindowCharacteristics(sWidgetZOrder, sWidgetOpacity)
     
-    ' Initialises GDI Plus
-    Call initialiseGDIPStartup
+    ' The image list starts GDI+ and remains alive until the drawing surface is released.
+    Set thisImageList = New cGdipImageList
+    If lngGDI = 0 Then Err.Raise vbObjectError + 2030, , "GDI+ startup failed"
     
     ' sets bmpInfo object to create a bitmap of the whole screen size and get a handle to the Device Context
     Call createGDIStructures
     
     ' create a canvas root object
-    Call addWidgetCanvas(CanvasName, 0, 0, 900, 750, 100, vbNullString, True)
+    Call addWidgetCanvas(CanvasName, 0, 0, 900, 750, 100, vbNullString, False)
     
     ' add single images to image list (dictionary)
     Call addSingleImagesToImageList
@@ -234,20 +231,25 @@ End Sub
 '
 Private Sub Form_Unload(Cancel As Integer)
     On Error GoTo Form_Unload_Error
-    
-    Call ReleaseVisuals
 
-    On Error GoTo 0
+    Call ReleaseVisuals
+    Call ReleaseDrawingSurface
+
+    ' Release the resource owner last. Its Class_Terminate clears the
+    ' image list and shuts down GDI+ when the last list is released.
+    Set thisImageList = Nothing
+
+    ' The form owns its HDC; do not release it using ReleaseDC.
+    thisHDC = 0
+    hVBFormHwnd = 0
+    gFormHwnd = 0
+
+    Unload menuForm
     Exit Sub
 
 Form_Unload_Error:
-
-    With Err
-         If .Number <> 0 Then
-            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure Form_Unload of Form fullScreenForm"
-            Resume Next
-          End If
-    End With
+    Cancel = 1
+    MsgBox "Error " & Err.Number & " (" & Err.Description & ") in Form_Unload of fullScreenForm"
 End Sub
 
     

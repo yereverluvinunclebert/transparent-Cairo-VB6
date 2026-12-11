@@ -208,8 +208,7 @@ Public Declare Function GdiplusShutdown Lib "gdiplus" (ByVal Token As Long) As L
 
 Public Declare Function SetWindowPos Lib "user32.dll" (ByVal hwnd As Long, ByVal hWndInsertAfter As Long, ByVal x As Long, ByVal y As Long, ByVal CX As Long, ByVal CY As Long, ByVal wFlags As Long) As Long
 
-Public imageBitmap As Long
-Public gdipFullScreenBitmap As Long
+Public gpSceneGraphics As Long
 Public windowLngReturn As Long
 
 Public Type BitmapData

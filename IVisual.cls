@@ -16,7 +16,7 @@ Attribute VB_Exposed = False
 ' Author    : beededea
 ' Date      : 07/04/2026
 ' Purpose   : Defines the Base Visual Object interface class. A shared abstraction for anything drawable.
-' clsWidgetCanvas and clsWidgetImage use the same
+' clsWidgetCanvas and cImageGDIP implement this interface.
 '---------------------------------------------------------------------------------------
 
 Option Explicit

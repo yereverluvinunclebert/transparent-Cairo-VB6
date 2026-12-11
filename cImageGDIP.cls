@@ -1152,17 +1152,7 @@ Private Function GetAlphaAt(ByVal x As Long, ByVal y As Long) As Byte
     GetAlphaAt = mAlpha(sourceX, sourceY)
 End Function
 
-'---------------------------------------------------------------------------------------
-' Procedure : W_Paint
-' Author    : beededea
-' Date      : 20/11/2025
-' Purpose   : The paint event for the image using GDI+
-'---------------------------------------------------------------------------------------
-'
-Private Sub Paint()
-    ' Legacy private entry point; draw via the same interface implementation.
-    Call IVisual_Render(gdipFullScreenBitmap)
-End Sub
+
  
 
 '---------------------------------------------------------------------------------------

@@ -223,62 +223,31 @@ End Sub
 '---------------------------------------------------------------------------------------
 '
 Public Sub createNewGDIPBitmap()
+    Dim status As Long
 
-    On Error GoTo createNewGDIPBitmap_Error
+    ' The scene surface is allocated once, then reused by RedrawWidgets.
+    If gpSceneGraphics <> 0 Then Exit Sub
+    If dcMemory = 0 Then Err.Raise vbObjectError + 2031, , "No memory DC"
+    If hBmpMemory <> 0 Then Err.Raise vbObjectError + 2032, , "Drawing surface already partially allocated"
 
-    ' the existing bitmap deleted
-    Call DeleteObject(hBmpMemory)
-    
-    ' create a device independent bitmap and return a handle, hBmpMemory, providing it a handle to device context allocated memory
-    ' providing size information in bmpInfo and setting any attributes to the new bitmap
     hBmpMemory = CreateDIBSection(dcMemory, bmpInfo, DIB_RGB_COLORS, ByVal 0, 0, 0)
-    
-    ' Make the device context dcMemory use the bitmap.  hOldBmp is a return value giving a handle which determines success and allows reverting later to release GDI handles
-    hOldBmp = SelectObject(dcMemory, hBmpMemory) ' releases memory used by any open GDI handle  in SD used within createNewGDIPBitmap
-    
-    ' Creates a GDIP graphic object and provides a pointer 'gdipFullScreenBitmap' using a handle to the bitmap graphic section assigned to the device context
-    Call GdipCreateFromHDC(dcMemory, gdipFullScreenBitmap) ' dcMemory used to draw upon and place on screen using UpdateLayeredWindow later
-    
-    On Error GoTo 0
-    Exit Sub
+    If hBmpMemory = 0 Then Err.Raise vbObjectError + 2033, , "CreateDIBSection failed"
 
-createNewGDIPBitmap_Error:
+    hOldBmp = SelectObject(dcMemory, hBmpMemory)
+    If hOldBmp = 0 Or hOldBmp = -1 Then
+        hOldBmp = 0
+        Err.Raise vbObjectError + 2034, , "SelectObject failed"
+    End If
 
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure createNewGDIPBitmap of Form frmMain"
-    
+    status = GdipCreateFromHDC(dcMemory, gpSceneGraphics)
+    If status <> 0 Then Err.Raise vbObjectError + 2035, , "GdipCreateFromHDC: " & status
 End Sub
 
 
 
 
 
-'---------------------------------------------------------------------------------------
-' Procedure : updateDisplayFromDictionary
-' Author    : beededea
-' Date      : 07/04/2020
-' Purpose   : This utility displays using GDI+, one of several image bitmaps extracted from a dictionary collection by key.
-'---------------------------------------------------------------------------------------
-'
-Public Function updateDisplayFromDictionary(ByVal Key As String, Optional Left As Long = 0, Optional Top As Long = 0, Optional Width As Long = -1, Optional Height As Long = -1) As Boolean
 
-    On Error GoTo updateDisplayFromDictionary_Error
-    
-    'draws the selected image bitmap onto the GDIP full screen
-    Call GdipDrawImageRectI(gdipFullScreenBitmap, imageBitmap, Left, Top, Width, Height)
-    
-    ' The GDIP graphics are now deleted
-    Call GdipDeleteGraphics(imageBitmap)
-    
-   Exit Function
-
-updateDisplayFromDictionary_Error:
-
-    MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure updateDisplayFromDictionary of Form dock"
-
-    On Error GoTo 0
-    Exit Function
-    
-End Function
 
         
 '---------------------------------------------------------------------------------------
@@ -329,8 +298,6 @@ Public Sub updateScreenUsingGDIPBitmap()
     
     On Error GoTo updateScreenUsingGDIPBitmap_Error
 
-    'Call GdipDeleteGraphics(gdipFullScreenBitmap)  'The GDIP graphics are deleted first
-    
     ' Using UpdateLayeredWindow it is handled by the Windows compositor, which can take advantage of hardware acceleration for blending and movement.
 
     ' the third parameter to UpdateLayeredWindow is a pointer to a structure that specifies the new screen position of the layered window.
@@ -753,20 +720,47 @@ Public Sub RedrawWidgets()
     On Error GoTo RedrawWidgets_Error
 
     If Root Is Nothing Then Exit Sub
-    If gdipFullScreenBitmap = 0 Then Exit Sub
+    If gpSceneGraphics = 0 Then Exit Sub
 
     ' Transparent black, not an opaque background. Do not allocate a new DIB.
-    status = GdipGraphicsClear(gdipFullScreenBitmap, 0&)
+    status = GdipGraphicsClear(gpSceneGraphics, 0&)
     If status <> 0 Then Err.Raise vbObjectError + 2020, , "GdipGraphicsClear: " & status
 
-    Call Root.Render(gdipFullScreenBitmap)
+    Call Root.Render(gpSceneGraphics)
 
     ' FlushIntentionSync = 1: complete GDI+ drawing before presenting the DIB.
-    status = GdipFlush(gdipFullScreenBitmap, 1&)
+    status = GdipFlush(gpSceneGraphics, 1&)
     If status <> 0 Then Err.Raise vbObjectError + 2021, , "GdipFlush: " & status
     Call updateScreenUsingGDIPBitmap
     Exit Sub
 
 RedrawWidgets_Error:
     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in RedrawWidgets of modMain"
+End Sub
+
+' Release in reverse dependency order. Never release the form-owned HDC.
+Public Sub ReleaseDrawingSurface()
+    Dim status As Long
+
+    If gpSceneGraphics <> 0 Then
+        status = GdipDeleteGraphics(gpSceneGraphics)
+        If status <> 0 Then Err.Raise vbObjectError + 2036, , "GdipDeleteGraphics: " & status
+        gpSceneGraphics = 0
+    End If
+
+    If dcMemory <> 0 And hOldBmp <> 0 Then
+        status = SelectObject(dcMemory, hOldBmp)
+        If status = 0 Or status = -1 Then Err.Raise vbObjectError + 2037, , "Restore original bitmap failed"
+        hOldBmp = 0
+    End If
+
+    If hBmpMemory <> 0 Then
+        If DeleteObject(hBmpMemory) = 0 Then Err.Raise vbObjectError + 2038, , "DeleteObject failed"
+        hBmpMemory = 0
+    End If
+
+    If dcMemory <> 0 Then
+        If DeleteDC(dcMemory) = 0 Then Err.Raise vbObjectError + 2039, , "DeleteDC failed"
+        dcMemory = 0
+    End If
 End Sub

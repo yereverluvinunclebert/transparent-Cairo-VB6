@@ -237,7 +237,7 @@ Private gdipInit As GDIPLUS_STARTINPUT
 '    Public thisImageList As New cTBImageList
 '#Else
     ' new GDI+ image list instance
-    Public thisImageList As New cGdipImageList
+    Public thisImageList As cGdipImageList
 '#End If
 
 ' counter for each usage of the class
@@ -795,6 +795,8 @@ Public Sub initialiseGDIPStartup()
 
    On Error GoTo initialiseGDIPStartup_Error
    
+    If lngGDI <> 0 Then Exit Sub
+
     gdipInit.GdiplusVersion = 1
     If GdiplusStartup(lngGDI, gdipInit, ByVal 0&) <> 0 Then
         MsgBox "Error loading GDI+", vbCritical
@@ -820,7 +822,9 @@ End Sub
 Public Sub shutdownGdiplus()
     On Error GoTo shutdownGdiplus_Error
 
+    If lngGDI = 0 Then Exit Sub
     Call GdiplusShutdown(lngGDI)
+    lngGDI = 0
 
     On Error GoTo 0
     Exit Sub
