@@ -101,9 +101,9 @@ Private Sub Class_Terminate()
     
     Call UnlockBitmap
       
-    ' The GDIP graphics are now deleted
-    Call GdipDeleteGraphics(bitmap)
-    Call GdipDeleteGraphics(mBitmap)
+    ' The image list owns the underlying GDI+ bitmap.
+    ' This object merely borrows its handle.
+    mBitmap = 0
     
     On Error GoTo 0
     Exit Sub

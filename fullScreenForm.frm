@@ -75,10 +75,9 @@ Attribute VB_Exposed = False
 ' resize and place an image into a dictionary and from that, onto the screen. The main VB6 form is invisible and appears unused, but
 ' it exists as a receptacle to allow GDI+ to paint images directly to the device context associated with the form, ie. the screen.
 ' The form is sub-classed, ie. messages to and from the window are intercepted to allow manual handling of mouse events, hit-testing
-' and raising of events, replicating what would occur if we were using VB6 controls. Hit-testing is performed using a duplicate collection
-' loaded with a duplicate collection and the bounds and transparencies on the image are tested to determine which image layer has been
-' 'clicked'. Yet another duplicate collection is loaded and tested to act as an event 'sink' bridge to provide event handling for each
-' layer.
+' and raising of events, replicating what would occur if we were using VB6 controls. Each image layer is represented by one persistent
+' cImageGDIP object, used for painting and retained in the hit-test collection and by an event host. The bounds and transparency
+' determine which image layer has been clicked. The event host acts as an event sink for that same image object.
 '
 ' For a multi-platform graphics alternative, Cairo will eventually be be an option that can be selected to read and place the images
 ' on screen but GDI+ is being used in the interim as it is easier to implement, allowing program construction and to prove the
@@ -96,8 +95,6 @@ Option Explicit
 
 Private WithEvents thisWidget As clsWidgetCanvas
 Attribute thisWidget.VB_VarHelpID = -1
-Private WithEvents thisGDIPimage As cImageGDIP
-Attribute thisGDIPimage.VB_VarHelpID = -1
 
 Private mEventHostCollection As Collection
 
@@ -145,7 +142,6 @@ Public Sub vbFormSetup()
     CanvasName = "Transparent Cairo"
     
     Set Root = New clsWidgetCanvas
-    Set thisGDIPimage = New cImageGDIP
         
     ' standard VB6 collections used for hit testing and event capture
     Set gHitTestCollection = New Collection
@@ -423,29 +419,16 @@ End Sub
 ' Procedure : addImagesToHitAndEventCollections
 ' Author    : beededea
 ' Date      : 24/03/2026
-' Purpose   : This is the clever bit that adds a single image bitmap to two collections, one for hit testing and capturing
-'             event handling.
+' Purpose   : Registers an existing image object for hit testing and event handling.
 '
 '---------------------------------------------------------------------------------------
 '
-Public Sub addImagesToHitAndEventCollections(ByVal bmp As Long, ByVal thisName As String, ByVal x As Long, ByVal y As Long, ByVal w As Long, ByVal h As Long)
-
-    Dim img As cImageGDIP
+Public Sub addImagesToHitAndEventCollections(ByVal img As cImageGDIP)
     Dim eventHost As cImageEventHost
 
     On Error GoTo addImagesToHitAndEventCollections_Error
 
-    Set img = New cImageGDIP
-    
-    ' add the image bitmap to a collection complete with the size, location characteristics to allow hit testing
-    
-    img.bitmap = bmp
-    img.Left = x
-    img.Top = y
-    img.Width = w
-    img.Height = h
-    
-    ' lock the bitmap copy to allow alpha hit-testing
+    ' lock the bitmap to allow alpha hit-testing
     img.LockBitmap
     
     ' store in global hit-testing collection
@@ -463,10 +446,16 @@ Public Sub addImagesToHitAndEventCollections(ByVal bmp As Long, ByVal thisName A
     ' pass the index to the class to allow layer identification by ID number.
     eventHost.index = mEventHostCollection.Count + 1
     
-    eventHost.Name = thisName
+    eventHost.Name = img.Name
     
     ' pop each cImageGDIP image wrapped in an event host, now withEvents and event target code into the local event collection,
     mEventHostCollection.Add eventHost
+    
+    Debug.Print img.Name
+Debug.Print "Image:     "; ObjPtr(img)
+Debug.Print "EventHost: "; ObjPtr(eventHost.bubblingEventImg)
+Debug.Print "HitTest:   "; ObjPtr(gHitTestCollection.item( _
+                                  gHitTestCollection.Count))
 
     On Error GoTo 0
     Exit Sub
@@ -531,6 +520,7 @@ End Sub
 Public Sub addThisImage(ByVal thisCanvasName As String, ByVal thisKey As String, ByVal thisX As Long, ByVal thisY As Long, ByVal thisWidth As Long, ByVal thisHeight As Long, ByVal thisName As String, ByVal thisOpacity As Integer, ByVal thisTooltip As String, ByVal thisRefresh As Boolean)
     
     Dim thisBitmap As Long: thisBitmap = 0
+    Dim img As cImageGDIP
     
     On Error GoTo addThisImage_Error
     
@@ -538,7 +528,10 @@ Public Sub addThisImage(ByVal thisCanvasName As String, ByVal thisKey As String,
     thisBitmap = readImageFromDictionary(thisKey)
     
     ' creates an image object of type cImageGDIP with associated properties
-    With thisGDIPimage
+    If thisBitmap = 0 Then Exit Sub
+
+    Set img = New cImageGDIP
+    With img
         .bitmap = thisBitmap
         .Left = thisX
         .Top = thisY
@@ -551,20 +544,15 @@ Public Sub addThisImage(ByVal thisCanvasName As String, ByVal thisKey As String,
     End With
     
     ' adds hit testing and event handling for each layer
-    Call addImagesToHitAndEventCollections(thisBitmap, thisName, thisX, thisY, thisWidth, thisHeight)
+    Call addImagesToHitAndEventCollections(img)
 
     On Error GoTo 0
     Exit Sub
 
 addThisImage_Error:
 
-    With Err
-         If .Number <> 0 Then
-            MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addThisImage of Form fullScreenForm"
-            Resume Next
-          End If
-    End With
-    
+    MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addThisImage of Form fullScreenForm"
+
 End Sub
 
 
