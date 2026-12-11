@@ -26,19 +26,12 @@ Option Explicit
 
 Implements IVisual
 
-Private m_Parent As IVisual
+Private m_Base As clsVisualBase
 
 ' local member property holders for this class
 
-Private mLeft As Long
-Private mTop As Long
-Private m_Height As Long
-Private mWidth As Long
 Private mIndex As Integer
-Private mOpacity As Integer
 Private mName As String
-Private mVisible As Boolean
-Private mEnabled As Boolean
 
 Private mScaleSize As Single
 Private mRotate As Single
@@ -70,15 +63,9 @@ Private Sub Class_Initialize()
 
     On Error GoTo Class_Initialize_Error
 
-     mLeft = 0
-     mTop = 0
-     m_Height = 0
-     mWidth = 0
+     Set m_Base = New clsVisualBase
      mIndex = 0
-     mOpacity = 100
      mName = vbNullString
-     mVisible = True
-     mEnabled = True
      mScaleSize = 1
      mRotate = 0
      mTooltip = vbNullString
@@ -171,7 +158,7 @@ End Property
 Public Property Get Left() As Long
    On Error GoTo LeftGet_Error
 
-   Left = mLeft
+   Left = m_Base.x
 
    On Error GoTo 0
    Exit Property
@@ -190,9 +177,9 @@ End Property
 Public Property Let Left(ByVal newValue As Long)
    On Error GoTo LeftLet_Error
 
-    If mLeft <> newValue Then mLeft = newValue Else Exit Property
+    If m_Base.x <> newValue Then m_Base.x = newValue Else Exit Property
     
-    If mLeft = True Then
+    If m_Base.x = True Then
     
     Else
     
@@ -218,7 +205,7 @@ End Property
 Public Property Get Top() As Long
    On Error GoTo TopGet_Error
 
-   Top = mTop
+   Top = m_Base.y
 
    On Error GoTo 0
    Exit Property
@@ -237,9 +224,9 @@ End Property
 Public Property Let Top(ByVal newValue As Long)
    On Error GoTo TopLet_Error
 
-    If mTop <> newValue Then mTop = newValue Else Exit Property
+    If m_Base.y <> newValue Then m_Base.y = newValue Else Exit Property
     
-    If mTop = True Then
+    If m_Base.y = True Then
         
     Else
         
@@ -264,7 +251,7 @@ End Property
 Public Property Get Enabled() As Boolean
    On Error GoTo EnabledGet_Error
 
-   Enabled = mEnabled
+   Enabled = m_Base.Enabled
 
    On Error GoTo 0
    Exit Property
@@ -283,9 +270,9 @@ End Property
 Public Property Let Enabled(ByVal newValue As Boolean)
    On Error GoTo EnabledLet_Error
 
-    If mEnabled <> newValue Then mEnabled = newValue Else Exit Property
+    If m_Base.Enabled <> newValue Then m_Base.Enabled = newValue Else Exit Property
     
-    If mEnabled = True Then
+    If m_Base.Enabled = True Then
     
     Else
     
@@ -312,7 +299,7 @@ End Property
 Public Property Get Height() As Long
    On Error GoTo HeightGet_Error
 
-   Height = m_Height
+   Height = m_Base.Height
 
    On Error GoTo 0
    Exit Property
@@ -331,9 +318,9 @@ End Property
 Public Property Let Height(ByVal newValue As Long)
    On Error GoTo HeightLet_Error
 
-    If m_Height <> newValue Then m_Height = newValue Else Exit Property
+    If m_Base.Height <> newValue Then m_Base.Height = newValue Else Exit Property
     
-    If m_Height = True Then
+    If m_Base.Height = True Then
     
     Else
     
@@ -358,7 +345,7 @@ End Property
 Public Property Get Width() As Long
    On Error GoTo WidthGet_Error
 
-   Width = mWidth
+   Width = m_Base.Width
 
    On Error GoTo 0
    Exit Property
@@ -378,9 +365,9 @@ End Property
 Public Property Let Width(ByVal newValue As Long)
    On Error GoTo WidthLet_Error
 
-    If mWidth <> newValue Then mWidth = newValue Else Exit Property
+    If m_Base.Width <> newValue Then m_Base.Width = newValue Else Exit Property
     
-    If mWidth = True Then
+    If m_Base.Width = True Then
     
     Else
     
@@ -407,7 +394,7 @@ End Property
 Public Property Get Opacity() As Long
    On Error GoTo OpacityGet_Error
 
-   Opacity = mOpacity
+   Opacity = m_Base.Opacity
 
    On Error GoTo 0
    Exit Property
@@ -427,9 +414,9 @@ End Property
 Public Property Let Opacity(ByVal newValue As Long)
    On Error GoTo OpacityLet_Error
 
-    If mOpacity <> newValue Then mOpacity = newValue Else Exit Property
+    If m_Base.Opacity <> newValue Then m_Base.Opacity = newValue Else Exit Property
     
-    If mOpacity = True Then
+    If m_Base.Opacity = True Then
     
     Else
     
@@ -522,7 +509,7 @@ End Function
 Public Property Get Visible() As Boolean
    On Error GoTo VisibleGet_Error
 
-   Visible = mVisible
+   Visible = m_Base.Visible
 
    On Error GoTo 0
    Exit Property
@@ -541,7 +528,7 @@ End Property
 Public Property Let Visible(ByVal newValue As Boolean)
    On Error GoTo VisibleLet_Error
 
-    If mVisible <> newValue Then mVisible = newValue Else Exit Property
+    If m_Base.Visible <> newValue Then m_Base.Visible = newValue Else Exit Property
     
 
 
@@ -936,16 +923,16 @@ Public Function HitTest(ByVal x As Long, ByVal y As Long) As Boolean
     
     On Error GoTo HitTest_Error
 
-    If Not mVisible Then Exit Function
-    If Not mEnabled Then Exit Function
+    If Not m_Base.Visible Then Exit Function
+    If Not m_Base.Enabled Then Exit Function
     
     ' Compare against the image bounds
      
-    If x < mLeft Or x > mLeft + mWidth Then Exit Function
-    If y < mTop Or y > mTop + m_Height Then Exit Function
+    If x < m_Base.x Or x > m_Base.x + m_Base.Width Then Exit Function
+    If y < m_Base.y Or y > m_Base.y + m_Base.Height Then Exit Function
     
-    lx = x - mLeft
-    ly = y - mTop
+    lx = x - m_Base.x
+    ly = y - m_Base.y
     
     ' alpha transparency test at the click point in the image
     
@@ -1037,8 +1024,8 @@ End Sub
 Public Sub ScreenToLocal(ByVal x As Long, ByVal y As Long, ByRef lx As Single, ByRef ly As Single)
     On Error GoTo ScreenToLocal_Error
 
-    lx = x - mLeft
-    ly = y - mTop
+    lx = x - m_Base.x
+    ly = y - m_Base.y
 
     On Error GoTo 0
     Exit Sub
@@ -1066,8 +1053,8 @@ Public Sub LockBitmap()
     Dim rct As RECT
     rct.Left = 0
     rct.Top = 0
-    rct.Right = mWidth
-    rct.Bottom = m_Height
+    rct.Right = m_Base.Width
+    rct.Bottom = m_Base.Height
     
     ' GdipBitmapLockBits gives you direct memory access to a bitmap’s pixel buffer
     ' use GDIP to lock the bitmap that comprises the image, obtain Scan0 and Stride values used to determine Alpha transparency levels
@@ -1133,7 +1120,7 @@ Private Function GetAlphaAt(ByVal x As Long, ByVal y As Long) As Byte
     On Error GoTo GetAlphaAt_Error
 
     If x < 0 Or y < 0 Then Exit Function
-    If x >= mWidth Or y >= m_Height Then Exit Function
+    If x >= m_Base.Width Or y >= m_Base.Height Then Exit Function
     
     ' obtain a value using the pointer and stride to determine the location and structure of the memory location that holds the alpha transparency at that location
     ptr = mScan0 + (y * mStride) + (x * 4)
@@ -1163,7 +1150,7 @@ Private Sub Paint()
     On Error GoTo W_Paint_Error
         
     'draws the selected image bitmap onto the GDIP full screen
-    Call GdipDrawImageRectI(gdipFullScreenBitmap, mBitmap, mLeft, mTop, mWidth, m_Height)
+    Call GdipDrawImageRectI(gdipFullScreenBitmap, mBitmap, m_Base.x, m_Base.y, m_Base.Width, m_Base.Height)
     
    On Error GoTo 0
    Exit Sub
@@ -1175,52 +1162,37 @@ End Sub
  
 
 '---------------------------------------------------------------------------------------
-' Stage 2 : IVisual interface implementation.
+' Stage 3 : IVisual interface implementation using clsVisualBase.
 ' Existing public properties and event dispatch remain unchanged.
-' Parent-relative calculations are temporary until clsVisualBase is introduced.
+' Common visual state and parent-relative calculations are delegated to m_Base.
 '---------------------------------------------------------------------------------------
 
 Private Property Get IVisual_Parent() As IVisual
-    Set IVisual_Parent = m_Parent
+    Set IVisual_Parent = m_Base.Parent
 End Property
 
 Private Property Set IVisual_Parent(ByVal Value As IVisual)
-    Set m_Parent = Value
+    Set m_Base.Parent = Value
 End Property
 
 Private Property Get IVisual_EffectiveVisible() As Boolean
-    IVisual_EffectiveVisible = mVisible
-    If Not m_Parent Is Nothing Then
-        IVisual_EffectiveVisible = mVisible And m_Parent.EffectiveVisible
-    End If
+    IVisual_EffectiveVisible = m_Base.EffectiveVisible
 End Property
 
 Private Property Get IVisual_EffectiveEnabled() As Boolean
-    IVisual_EffectiveEnabled = mEnabled
-    If Not m_Parent Is Nothing Then
-        IVisual_EffectiveEnabled = mEnabled And m_Parent.EffectiveEnabled
-    End If
+    IVisual_EffectiveEnabled = m_Base.EffectiveEnabled
 End Property
 
 Private Property Get IVisual_EffectiveOpacity() As Double
-    IVisual_EffectiveOpacity = mOpacity / 100#
-    If Not m_Parent Is Nothing Then
-        IVisual_EffectiveOpacity = IVisual_EffectiveOpacity * m_Parent.EffectiveOpacity
-    End If
+    IVisual_EffectiveOpacity = m_Base.EffectiveOpacity
 End Property
 
 Private Function IVisual_GetAbsoluteX() As Long
-    IVisual_GetAbsoluteX = mLeft
-    If Not m_Parent Is Nothing Then
-        IVisual_GetAbsoluteX = mLeft + m_Parent.GetAbsoluteX
-    End If
+    IVisual_GetAbsoluteX = m_Base.GetAbsoluteX
 End Function
 
 Private Function IVisual_GetAbsoluteY() As Long
-    IVisual_GetAbsoluteY = mTop
-    If Not m_Parent Is Nothing Then
-        IVisual_GetAbsoluteY = mTop + m_Parent.GetAbsoluteY
-    End If
+    IVisual_GetAbsoluteY = m_Base.GetAbsoluteY
 End Function
 
 Private Sub IVisual_Render(ByVal hdc As Long)
@@ -1237,8 +1209,8 @@ Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
 
     ' Translate host coordinates into the coordinate space used by legacy HitTest.
     ' Preserve the existing alpha test and Boolean public method.
-    If HitTest(x - IVisual_GetAbsoluteX() + mLeft, _
-               y - IVisual_GetAbsoluteY() + mTop) Then
+    If HitTest(x - IVisual_GetAbsoluteX() + m_Base.x, _
+               y - IVisual_GetAbsoluteY() + m_Base.y) Then
         Set IVisual_HitTest = Me
     End If
 End Function

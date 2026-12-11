@@ -190,7 +190,7 @@ Public Sub vbFormSetup()
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
     
-    Call TestVisualInterface
+    Call TestVisualComposition
 
     On Error GoTo 0
     Exit Sub
@@ -585,33 +585,46 @@ addSingleImagesToFullScreenDisplay_Error:
 End Sub
 
 
-Private Sub TestVisualInterface()
+Private Sub TestVisualComposition()
 
+    Dim canvas As clsWidgetCanvas
     Dim img As cImageGDIP
     Dim visual As IVisual
 
+    Set canvas = New clsWidgetCanvas
     Set img = New cImageGDIP
 
-    img.Left = 100
-    img.Top = 200
-    img.Width = 50
-    img.Height = 50
-    img.Opacity = 80
+    canvas.Left = 300
+    canvas.Top = 200
+    canvas.Opacity = 80
+
+    img.Left = 50
+    img.Top = 25
+    img.Opacity = 50
 
     Set visual = img
+    Set visual.Parent = canvas
 
-    Debug.Print visual.GetAbsoluteX
-    Debug.Print visual.GetAbsoluteY
-    Debug.Print visual.EffectiveVisible
-    Debug.Print visual.EffectiveOpacity
+    Debug.Print "Local X: "; img.Left
+    Debug.Print "Local Y: "; img.Top
+    Debug.Print "Absolute X: "; visual.GetAbsoluteX
+    Debug.Print "Absolute Y: "; visual.GetAbsoluteY
+    Debug.Print "Effective opacity: "; visual.EffectiveOpacity
 
-    ' Modify the object through its original interface.
-    img.Left = 150
+    canvas.Left = 400
 
-    ' Examine it through its new interface.
-    Debug.Print visual.GetAbsoluteX
+    Debug.Print "New absolute X: "; visual.GetAbsoluteX
+    Debug.Print "Unchanged local X: "; img.Left
+
+    canvas.Visible = False
+
+    Debug.Print "Image visible: "; img.Visible
+    Debug.Print "Effective visible: "; visual.EffectiveVisible
+
+    Set visual.Parent = Nothing
 
     Set visual = Nothing
     Set img = Nothing
+    Set canvas = Nothing
 
 End Sub
