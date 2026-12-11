@@ -190,6 +190,7 @@ Public Sub vbFormSetup()
     
     Call fullScreenForm.CreateDemoWidget
     
+    Call fullScreenForm.RotateDemoImage(45)
     
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
