@@ -235,10 +235,21 @@ Private Function IVisual_GetAbsoluteY() As Long
     IVisual_GetAbsoluteY = GetAbsoluteY
 End Function
 Public Sub AddChild(ByVal child As IVisual)
+    Dim errNumber As Long, errDescription As String
     If child Is Nothing Then Err.Raise 5
     If Not child.Parent Is Nothing Then Err.Raise 5, , "Child already has a parent"
-    Set child.Parent = Me
+
+    ' If the parent assignment fails (e.g. a cycle), roll back the insertion.
     m_Children.Add child
+    On Error GoTo AddChild_Error
+    Set child.Parent = Me
+    Exit Sub
+
+AddChild_Error:
+    errNumber = Err.Number
+    errDescription = Err.Description
+    m_Children.Remove m_Children.Count
+    Err.Raise errNumber, "clsWidgetCanvas.AddChild", errDescription
 End Sub
 Public Sub RemoveChild(ByVal child As IVisual)
     Dim i As Long

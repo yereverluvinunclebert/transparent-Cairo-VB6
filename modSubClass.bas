@@ -100,6 +100,28 @@ Public Sub CancelVisualCapture(ByVal hwnd As Long)
     If GetCapture() = hwnd Then Call ReleaseCapture
 End Sub
 
+' Return True if candidate is the target itself or a descendant.
+Private Function IsWithinVisual(ByVal candidate As IVisual, _
+                                ByVal target As IVisual) As Boolean
+    Do While Not candidate Is Nothing
+        If candidate Is target Then
+            IsWithinVisual = True
+            Exit Function
+        End If
+        Set candidate = candidate.Parent
+    Loop
+End Function
+
+Public Sub CancelCaptureForVisual(ByVal target As IVisual)
+    Dim dragVisual As IVisual
+    Set dragVisual = mDragCanvas
+
+    If IsWithinVisual(gActiveVisual, target) Or _
+       IsWithinVisual(dragVisual, target) Then
+        Call CancelVisualCapture(gFormHwnd)
+    End If
+End Sub
+
 '---------------------------------------------------------------------------------------
 ' Procedure : SubclassProc
 ' Author    : beededea

@@ -94,6 +94,8 @@ Option Explicit
 
 Private mEventHostCollection As Collection
 Private mGaugeCanvas As clsWidgetCanvas
+Private mDemoCanvas As clsWidgetCanvas
+Private mNextEventIndex As Long
 Private Const GAUGE_CANVAS_NAME As String = "CPU gauge"
 
 
@@ -134,7 +136,7 @@ Public Sub vbFormSetup()
     On Error GoTo vbFormSetup_Error
 
     hVBFormHwnd = fullScreenForm.hwnd
-    thisHDC = fullScreenForm.hdc
+    thisHDC = fullScreenForm.hDC
     sWidgetOpacity = "100"
     sWidgetZOrder = "2"
     CanvasName = "Transparent Cairo"
@@ -143,6 +145,7 @@ Public Sub vbFormSetup()
         
     ' standard VB6 collection used for event capture
     Set mEventHostCollection = New Collection
+    mNextEventIndex = 0
     
     ' subclass the form to capture events
     gFormHwnd = fullScreenForm.hwnd
@@ -187,6 +190,10 @@ Public Sub vbFormSetup()
     
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
+
+    'Call fullScreenForm.PrintVisualCounts
+    
+    Call fullScreenForm.CreateDemoWidget
 
     On Error GoTo 0
     Exit Sub
@@ -260,6 +267,7 @@ End Sub
 
 Public Sub ReleaseVisuals()
     Dim eventHost As cImageEventHost
+    Dim child As IVisual
 
     ' Stop dispatching mouse messages before releasing visual references.
     If gPrevWndProc <> 0 Then
@@ -268,19 +276,27 @@ Public Sub ReleaseVisuals()
     End If
     Call CancelVisualCapture(Me.hwnd)
 
-    ' Release alpha caches and explicitly disconnect the event sinks.
-    ' Each registered event host references the original persistent image.
+    ' Use the same removal path as runtime widget destruction.
+    If Not Root Is Nothing Then
+        Do While Root.ChildCount > 0
+            Set child = Root.GetChild(Root.ChildCount)
+            Call DestroyVisual(child)
+        Loop
+    End If
+    Set child = Nothing
+
+    ' Defensive cleanup of any event sinks registered outside the tree.
     If Not mEventHostCollection Is Nothing Then
         For Each eventHost In mEventHostCollection
             If Not eventHost.bubblingEventImg Is Nothing Then
                 eventHost.bubblingEventImg.UnlockBitmap
+                eventHost.bubblingEventImg.bitmap = 0
                 Set eventHost.bubblingEventImg = Nothing
             End If
         Next
     End If
 
-    ' Break parent/child reference cycles before releasing the containers.
-    If Not Root Is Nothing Then Root.RemoveAllChildren
+    Set mDemoCanvas = Nothing
     Set mGaugeCanvas = Nothing
     Set Root = Nothing
     Set mEventHostCollection = Nothing
@@ -357,18 +373,9 @@ Public Sub InitialiseImageSurfacesFromXML()
     windowHeight = MainNode.selectSingleNode("@height").Text
 
     ' The XML layers form one logical widget. Start at the original origin.
-    If mGaugeCanvas Is Nothing Then
-        Set mGaugeCanvas = New clsWidgetCanvas
-        With mGaugeCanvas
-            .Name = GAUGE_CANVAS_NAME
-            .Draggable = True
-            .Left = 0
-            .Top = 0
-            .Width = CLng(Val(windowWidth))
-            .Height = CLng(Val(windowHeight))
-        End With
-        Root.AddChild mGaugeCanvas
-    End If
+    If Not mGaugeCanvas Is Nothing Then Exit Sub
+    Set mGaugeCanvas = CreateCanvas(Root, GAUGE_CANVAS_NAME, 0, 0, _
+                                    CLng(Val(windowWidth)), CLng(Val(windowHeight)), True)
 
     ' get the image values from the XML data, the num results should be non-zero
     Set nodeList = objxmldoc.selectNodes("widget/window/image")
@@ -425,7 +432,8 @@ Public Sub InitialiseImageSurfacesFromXML()
                 If fFExists(pngFileToLoad) Then
                     
                     ' add the image named in the XML to the image list
-                    thisImageList.AddImage sName, pngFileToLoad
+                    If Not thisImageList.Exists(sName) Then _
+                        thisImageList.AddImage sName, pngFileToLoad
                         
                     ' create an image object and write it to the full screen bitmap
                     Call addThisImage(GAUGE_CANVAS_NAME, sName, hOffset, vOffset, Width, Height, sName, Opacity, vbNullString, False)
@@ -463,37 +471,27 @@ End Sub
 '
 Public Sub registerImageEvents(ByVal img As cImageGDIP)
     Dim eventHost As cImageEventHost
+    Dim errNumber As Long, errDescription As String
 
     On Error GoTo registerImageEvents_Error
 
     ' Cache alpha for hit testing; no native lock remains after this call.
     img.LockBitmap
-    
-    
-                            
-    ' Now add the same image bitmap to a separate collection to act as a sink host for event trapping on each distinct image layer
-    
-    ' create event host of class cImageEventHost
-    Set eventHost = New cImageEventHost
-    
-    ' use an eventhost bridge to give 'withEvents' to the incoming image bitmap, enabling capture of events for each image bitmap in the event collection, ultimately of type cImageGDIP (see cImageEventHost)
-    Set eventHost.bubblingEventImg = img
-    
-    ' pass the index to the class to allow layer identification by ID number.
-    eventHost.index = mEventHostCollection.Count + 1
-    
-    eventHost.Name = img.Name
-    
-    ' pop each cImageGDIP image wrapped in an event host, now withEvents and event target code into the local event collection,
-    mEventHostCollection.Add eventHost
 
-    On Error GoTo 0
+    Set eventHost = New cImageEventHost
+    ' A monotonically increasing ID is not a collection position.
+    mNextEventIndex = mNextEventIndex + 1
+    eventHost.index = mNextEventIndex
+    eventHost.Name = img.Name
+    Set eventHost.bubblingEventImg = img
+    mEventHostCollection.Add eventHost
     Exit Sub
 
 registerImageEvents_Error:
-
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure registerImageEvents of Form fullScreenForm"
-
+    errNumber = Err.Number
+    errDescription = Err.Description
+    If Not eventHost Is Nothing Then Set eventHost.bubblingEventImg = Nothing
+    Err.Raise errNumber, "registerImageEvents", errDescription
 End Sub
 
 
@@ -565,47 +563,20 @@ End Function
 '---------------------------------------------------------------------------------------
 '
 Public Sub addThisImage(ByVal thisCanvasName As String, ByVal thisKey As String, ByVal thisX As Long, ByVal thisY As Long, ByVal thisWidth As Long, ByVal thisHeight As Long, ByVal thisName As String, ByVal thisOpacity As Integer, ByVal thisTooltip As String, ByVal thisRefresh As Boolean)
-    
-    Dim thisBitmap As Long: thisBitmap = 0
     Dim img As cImageGDIP
     Dim parentCanvas As clsWidgetCanvas
-    
+
     On Error GoTo addThisImage_Error
 
+    ' Preserve the existing name-based API for the original loaders.
     Set parentCanvas = FindCanvas(thisCanvasName)
-    
-    ' extract a bitmap from the previously populated image list
-    thisBitmap = readImageFromDictionary(thisKey)
-    
-    ' creates an image object of type cImageGDIP with associated properties
-    If thisBitmap = 0 Then Exit Sub
-
-    Set img = New cImageGDIP
-    With img
-        .bitmap = thisBitmap
-        .Left = thisX
-        .Top = thisY
-        .Width = thisWidth
-        .Height = thisHeight
-        .Name = thisName
-        .Opacity = thisOpacity
-        .Tooltip = thisTooltip
-    End With
-    
-    ' caches alpha and registers event handling for each layer
-    Call registerImageEvents(img)
-
-    ' Retain the same persistent image in the visual hierarchy.
-    parentCanvas.AddChild img
+    Set img = CreateImage(parentCanvas, thisKey, thisX, thisY, thisWidth, _
+                          thisHeight, thisName, thisOpacity, thisTooltip)
     If thisRefresh Then Call RedrawWidgets
-
-    On Error GoTo 0
     Exit Sub
 
 addThisImage_Error:
-
     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addThisImage of Form fullScreenForm"
-
 End Sub
 
 
@@ -641,4 +612,210 @@ Public Sub MoveGauge(ByVal x As Long, ByVal y As Long)
     mGaugeCanvas.Left = x
     mGaugeCanvas.Top = y
     Call RedrawWidgets
+End Sub
+
+
+' Stage 8B: object-based visual creation and removal.
+' The existing name-based loader delegates to these routines.
+' Use the returned objects to identify visuals, not their names or bitmap handles.
+
+Private Function IsAttachedVisual(ByVal visual As IVisual) As Boolean
+    Dim current As IVisual, parent As IVisual, rootVisual As IVisual
+    Dim parentCanvas As clsWidgetCanvas, item As IVisual
+    Dim i As Long, found As Boolean
+
+    If Root Is Nothing Then Exit Function
+    Set rootVisual = Root
+    Set current = visual
+    Do While Not current Is Nothing
+        If current Is rootVisual Then
+            IsAttachedVisual = True
+            Exit Function
+        End If
+        Set parent = current.parent
+        If parent Is Nothing Then Exit Function
+        If Not TypeOf parent Is clsWidgetCanvas Then Exit Function
+        Set parentCanvas = parent
+        found = False
+        For i = 1 To parentCanvas.ChildCount
+            Set item = parentCanvas.GetChild(i)
+            If item Is current Then
+                found = True
+                Exit For
+            End If
+        Next i
+        If Not found Then Exit Function
+        Set current = parent
+    Loop
+End Function
+
+Public Function CreateCanvas(ByVal parentCanvas As clsWidgetCanvas, _
+                             ByVal thisName As String, _
+                             ByVal thisX As Long, ByVal thisY As Long, _
+                             ByVal thisWidth As Long, ByVal thisHeight As Long, _
+                             Optional ByVal thisDraggable As Boolean = False) As clsWidgetCanvas
+    Dim canvas As clsWidgetCanvas
+
+    If Not IsAttachedVisual(parentCanvas) Then Err.Raise 5, "CreateCanvas", "Parent is not in the visual tree"
+    If thisWidth <= 0 Or thisHeight <= 0 Then Err.Raise 5, "CreateCanvas", "Invalid canvas dimensions"
+
+    Set canvas = New clsWidgetCanvas
+    With canvas
+        .Name = thisName
+        .Left = thisX
+        .Top = thisY
+        .Width = thisWidth
+        .Height = thisHeight
+        .Draggable = thisDraggable
+    End With
+
+    parentCanvas.AddChild canvas
+    Set CreateCanvas = canvas
+End Function
+
+Public Function CreateImage(ByVal parentCanvas As clsWidgetCanvas, _
+                            ByVal thisKey As String, _
+                            ByVal thisX As Long, ByVal thisY As Long, _
+                            ByVal thisWidth As Long, ByVal thisHeight As Long, _
+                            ByVal thisName As String, _
+                            Optional ByVal thisOpacity As Integer = 100, _
+                            Optional ByVal thisTooltip As String = "") As cImageGDIP
+    Dim img As cImageGDIP
+    Dim thisBitmap As Long, attached As Boolean
+    Dim errNumber As Long, errDescription As String
+
+    On Error GoTo CreateImage_Error
+    If Not IsAttachedVisual(parentCanvas) Then Err.Raise 5, , "Parent is not in the visual tree"
+    If thisImageList Is Nothing Then Err.Raise 5, , "Image list not initialised"
+    If thisWidth <= 0 Or thisHeight <= 0 Then Err.Raise 5, , "Invalid image dimensions"
+    If thisOpacity < 0 Or thisOpacity > 100 Then Err.Raise 5, , "Invalid image opacity"
+
+    thisBitmap = readImageFromDictionary(thisKey)
+    If thisBitmap = 0 Then Err.Raise 5, , "Unknown bitmap key: " & thisKey
+
+    Set img = New cImageGDIP
+    With img
+        .bitmap = thisBitmap
+        .Left = thisX
+        .Top = thisY
+        .Width = thisWidth
+        .Height = thisHeight
+        .Name = thisName
+        .Opacity = thisOpacity
+        .Tooltip = thisTooltip
+    End With
+
+    parentCanvas.AddChild img
+    attached = True
+    Call registerImageEvents(img)
+    Set CreateImage = img
+    Exit Function
+
+CreateImage_Error:
+    errNumber = Err.Number
+    errDescription = Err.Description
+    If attached Then parentCanvas.RemoveChild img
+    If Not img Is Nothing Then Call UnregisterImageEvents(img)
+    Err.Raise errNumber, "CreateImage", errDescription
+End Function
+
+Private Sub UnregisterImageEvents(ByVal img As cImageGDIP)
+    Dim i As Long
+    Dim eventHost As cImageEventHost
+
+    If Not mEventHostCollection Is Nothing Then
+        For i = mEventHostCollection.Count To 1 Step -1
+            Set eventHost = mEventHostCollection(i)
+            If eventHost.bubblingEventImg Is img Then
+                Set eventHost.bubblingEventImg = Nothing
+                mEventHostCollection.Remove i
+            End If
+        Next i
+    End If
+
+    ' Invalidate this visual's borrowed handle, not the shared bitmap.
+    ' Explicitly clear the cache even if the handle is already zero.
+    img.UnlockBitmap
+    img.bitmap = 0
+End Sub
+
+Public Sub RemoveVisual(ByVal visual As IVisual, _
+                        Optional ByVal thisRefresh As Boolean = True)
+    Dim rootVisual As IVisual
+
+    If Not IsAttachedVisual(visual) Then Err.Raise 5, "RemoveVisual", "Visual is not in the tree"
+    Set rootVisual = Root
+    If visual Is rootVisual Then Err.Raise 5, "RemoveVisual", "Cannot remove the root canvas"
+
+    ' Stop capture before detaching the target or any of its descendants.
+    Call CancelCaptureForVisual(visual)
+    Call DestroyVisual(visual)
+    If thisRefresh Then Call RedrawWidgets
+End Sub
+
+Private Sub DestroyVisual(ByVal visual As IVisual)
+    Dim parentCanvas As clsWidgetCanvas, canvas As clsWidgetCanvas
+    Dim child As IVisual, img As cImageGDIP
+
+    Set parentCanvas = visual.parent
+
+    If TypeOf visual Is clsWidgetCanvas Then
+        Set canvas = visual
+        Do While canvas.ChildCount > 0
+            Set child = canvas.GetChild(canvas.ChildCount)
+            Call DestroyVisual(child)
+        Loop
+        If canvas Is mGaugeCanvas Then Set mGaugeCanvas = Nothing
+        If canvas Is mDemoCanvas Then Set mDemoCanvas = Nothing
+    ElseIf TypeOf visual Is cImageGDIP Then
+        Set img = visual
+        Call UnregisterImageEvents(img)
+    Else
+        Err.Raise 5, "DestroyVisual", "Unsupported visual type"
+    End If
+
+    ' RemoveChild breaks both sides of the parent/child relationship.
+    parentCanvas.RemoveChild visual
+End Sub
+
+' Optional runtime diagnostics: no new PNG files required.
+Public Sub CreateDemoWidget()
+    Dim img As cImageGDIP
+    Dim errNumber As Long, errDescription As String
+
+    If Not mDemoCanvas Is Nothing Then Exit Sub
+    On Error GoTo CreateDemoWidget_Error
+
+    Set mDemoCanvas = CreateCanvas(Root, "Demo widget", 100, 100, 240, 120, True)
+    Set img = CreateImage(mDemoCanvas, "tardis", 0, 0, 120, 120, "tardis")
+    Set img = CreateImage(mDemoCanvas, "player", 120, 0, 120, 120, "player")
+    Call RedrawWidgets
+    Call PrintVisualCounts
+    Exit Sub
+
+CreateDemoWidget_Error:
+    errNumber = Err.Number
+    errDescription = Err.Description
+    If Not mDemoCanvas Is Nothing Then Call RemoveVisual(mDemoCanvas)
+    Err.Raise errNumber, "CreateDemoWidget", errDescription
+End Sub
+
+Public Sub RemoveDemoImage()
+    If mDemoCanvas Is Nothing Then Exit Sub
+    If mDemoCanvas.ChildCount = 0 Then Exit Sub
+    Call RemoveVisual(mDemoCanvas.GetChild(mDemoCanvas.ChildCount))
+    Call PrintVisualCounts
+End Sub
+
+Public Sub RemoveDemoWidget()
+    If mDemoCanvas Is Nothing Then Exit Sub
+    Call RemoveVisual(mDemoCanvas)
+    Call PrintVisualCounts
+End Sub
+
+Public Sub PrintVisualCounts()
+    If Root Is Nothing Then Exit Sub
+    Debug.Print "Root children: "; Root.ChildCount; _
+                "  Event hosts: "; mEventHostCollection.Count; _
+                "  Cached bitmaps: "; thisImageList.Count
 End Sub
