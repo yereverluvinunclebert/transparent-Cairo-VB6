@@ -191,6 +191,8 @@ Public Declare Function DeleteObject Lib "gdi32" (ByVal hObject As Long) As Long
 Public Declare Function DeleteDC Lib "gdi32" (ByVal hdc As Long) As Long
 Public Declare Function ReleaseDC Lib "user32" (ByVal hwnd As Long, ByVal hdc As Long) As Long
 
+Public Declare Function GdipGraphicsClear Lib "gdiplus" (ByVal gpGraphics As Long, ByVal argb As Long) As Long
+Public Declare Function GdipFlush Lib "gdiplus" (ByVal gpGraphics As Long, ByVal intention As Long) As Long
 Public Declare Function GdipCreateFromHDC Lib "GdiPlus.dll" (ByVal hdc As Long, GpGraphics As Long) As Long
 Public Declare Function GdipDrawImageRectI Lib "gdiplus" _
     (ByVal Graphics As Long, _

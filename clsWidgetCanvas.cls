@@ -264,18 +264,18 @@ Public Function GetChild(ByVal index As Long) As IVisual
     Set GetChild = m_Children(index)
 End Function
 Public Function Refresh() As String
-    ' Existing placeholder: host must redraw and present the bitmap.
+    Call RedrawWidgets
 End Function
-Public Sub Render(ByVal hdc As Long)
+Public Sub Render(ByVal gpGraphics As Long)
     If Not EffectiveVisible Then Exit Sub
     If EffectiveOpacity = 0 Then Exit Sub
     Dim child As IVisual
     For Each child In m_Children
-        child.Render hdc
+        child.Render gpGraphics
     Next
 End Sub
-Private Sub IVisual_Render(ByVal hdc As Long)
-    Render hdc
+Private Sub IVisual_Render(ByVal gpGraphics As Long)
+    Render gpGraphics
 End Sub
 Public Function HitTest(ByVal x As Long, ByVal y As Long) As IVisual
     If Not EffectiveVisible Or Not EffectiveEnabled Then Exit Function

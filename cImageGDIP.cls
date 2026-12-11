@@ -43,7 +43,11 @@ Private mRotationPointY As Long
 Private mBmpData As BitmapData
 Private mScan0 As Long
 Private mStride As Long
-Private mLocked As Boolean
+Private mLocked As Boolean ' True only during a native bitmap lock.
+Private mAlphaReady As Boolean
+Private mAlphaWidth As Long
+Private mAlphaHeight As Long
+Private mAlpha() As Byte
 
 'Private mRefresh As Boolean ' function
 
@@ -487,7 +491,7 @@ End Property
 Public Function Refresh() As String
    On Error GoTo RefreshGet_Error
 
-    Paint
+    Call RedrawWidgets
     
    On Error GoTo 0
    Exit Function
@@ -697,7 +701,12 @@ End Property
 Public Property Let bitmap(ByVal newValue As Long)
    On Error GoTo BitmapLet_Error
 
-    If mBitmap <> newValue Then mBitmap = newValue Else Exit Property
+    If mBitmap = newValue Then Exit Property
+    Dim rebuildAlpha As Boolean
+    rebuildAlpha = mAlphaReady
+    Call UnlockBitmap
+    mBitmap = newValue
+    If rebuildAlpha Then Call LockBitmap
     
    On Error GoTo 0
    Exit Property
@@ -923,20 +932,20 @@ Public Function HitTest(ByVal x As Long, ByVal y As Long) As Boolean
     
     On Error GoTo HitTest_Error
 
-    If Not m_Base.Visible Then Exit Function
-    If Not m_Base.Enabled Then Exit Function
+    If Not m_Base.EffectiveVisible Then Exit Function
+    If Not m_Base.EffectiveEnabled Then Exit Function
+    If m_Base.EffectiveOpacity <= 0 Then Exit Function
     
     ' Compare against the image bounds
      
-    If x < m_Base.x Or x > m_Base.x + m_Base.Width Then Exit Function
-    If y < m_Base.y Or y > m_Base.y + m_Base.Height Then Exit Function
-    
-    lx = x - m_Base.x
-    ly = y - m_Base.y
+    If Not m_Base.ContainsPoint(x, y) Then Exit Function
+
+    lx = x - m_Base.GetAbsoluteX
+    ly = y - m_Base.GetAbsoluteY
     
     ' alpha transparency test at the click point in the image
     
-    If mLocked Then
+    If mAlphaReady Then
         If GetAlphaAt(lx, ly) > 10 Then ' alpha threshold tweakable
             HitTest = True
         End If
@@ -1024,8 +1033,8 @@ End Sub
 Public Sub ScreenToLocal(ByVal x As Long, ByVal y As Long, ByRef lx As Single, ByRef ly As Single)
     On Error GoTo ScreenToLocal_Error
 
-    lx = x - m_Base.x
-    ly = y - m_Base.y
+    lx = x - m_Base.GetAbsoluteX
+    ly = y - m_Base.GetAbsoluteY
 
     On Error GoTo 0
     Exit Sub
@@ -1040,44 +1049,56 @@ End Sub
 ' Author    : beededea
 ' Date      : 25/03/2026
 ' Purpose   : for each image to be added to the hit test collection we lock the bitmap to allow alpha hit-testing
-'             returns mScan0 and mStride (pointer and structure) later used in GetAlphaAt
+'             Stage 5: copies the alpha channel and immediately releases the native lock.
 '---------------------------------------------------------------------------------------
 '
 Public Sub LockBitmap()
 
+    ' Retain alpha bytes, not a persistent GDI+ lock. One byte per source pixel.
+    Dim rct As RECT
+    Dim rowData() As Byte
+    Dim x As Long, y As Long
+    Dim status As Long
+    Dim message As String
+
     On Error GoTo LockBitmap_Error
 
-    If mBitmap = 0 Then Exit Sub
-    If mLocked Then Exit Sub
-    
-    Dim rct As RECT
-    rct.Left = 0
-    rct.Top = 0
-    rct.Right = m_Base.Width
-    rct.Bottom = m_Base.Height
-    
-    ' GdipBitmapLockBits gives you direct memory access to a bitmap’s pixel buffer
-    ' use GDIP to lock the bitmap that comprises the image, obtain Scan0 and Stride values used to determine Alpha transparency levels
-    If GdipBitmapLockBits(mBitmap, rct, ImageLockModeRead, _
-                          PixelFormat32bppARGB, mBmpData) = 0 Then
-                          
-        ' a pointer to raw pixel data
-        mScan0 = mBmpData.Scan0
-        
-        ' the distance across the specific image row structure for the image type (24,32bpp)
-        mStride = mBmpData.Stride
-        
-        mLocked = True
-        
-    End If
+    If mBitmap = 0 Or mAlphaReady Then Exit Sub
+    If mLocked Then Call ReleaseNativeLock
 
-    On Error GoTo 0
+    Call GetVisualBitmapSize(mBitmap, mAlphaWidth, mAlphaHeight)
+    If mAlphaWidth <= 0 Or mAlphaHeight <= 0 Then Err.Raise 5, , "Invalid bitmap dimensions"
+
+    rct.Right = mAlphaWidth
+    rct.Bottom = mAlphaHeight
+    ReDim mAlpha(0 To mAlphaWidth - 1, 0 To mAlphaHeight - 1)
+    ReDim rowData(0 To mAlphaWidth * 4 - 1)
+
+    status = GdipBitmapLockBits(mBitmap, rct, ImageLockModeRead, _
+                                PixelFormat32bppARGB, mBmpData)
+    If status <> 0 Then Err.Raise vbObjectError + 2002, , "GdipBitmapLockBits: " & status
+
+    mLocked = True
+    mScan0 = mBmpData.Scan0
+    mStride = mBmpData.Stride
+
+    For y = 0 To mAlphaHeight - 1
+        ' Signed stride also handles bottom-up source data.
+        CopyMemory rowData(0), ByVal (mScan0 + y * mStride), mAlphaWidth * 4
+        For x = 0 To mAlphaWidth - 1
+            mAlpha(x, y) = rowData(x * 4 + 3)
+        Next x
+    Next y
+
+    Call ReleaseNativeLock
+    mAlphaReady = True
     Exit Sub
 
 LockBitmap_Error:
-
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure LockBitmap of Class Module cImageGDIP"
-
+    message = Err.Description
+    ' Preserve the original rectangular fallback when alpha extraction fails.
+    Call UnlockBitmap
+    Debug.Print "Alpha cache failed for " & mName & ": " & message
 End Sub
 
 '---------------------------------------------------------------------------------------
@@ -1088,21 +1109,27 @@ End Sub
 '---------------------------------------------------------------------------------------
 '
 Public Sub UnlockBitmap()
-
+    ' Release the alpha cache as well as any outstanding native lock.
     On Error GoTo UnlockBitmap_Error
+    Call ReleaseNativeLock
+    Erase mAlpha
+    mAlphaReady = False
+    mAlphaWidth = 0
+    mAlphaHeight = 0
+    Exit Sub
+UnlockBitmap_Error:
+    MsgBox "Error " & Err.Number & " (" & Err.Description & ") in UnlockBitmap of cImageGDIP"
+End Sub
 
+Private Sub ReleaseNativeLock()
+    Dim status As Long
     If mLocked Then
-        GdipBitmapUnlockBits mBitmap, mBmpData
+        status = GdipBitmapUnlockBits(mBitmap, mBmpData)
+        If status <> 0 Then Err.Raise vbObjectError + 2003, , "GdipBitmapUnlockBits: " & status
         mLocked = False
     End If
-
-    On Error GoTo 0
-    Exit Sub
-
-UnlockBitmap_Error:
-
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure UnlockBitmap of Class Module cImageGDIP"
-
+    mScan0 = 0
+    mStride = 0
 End Sub
 
 
@@ -1114,28 +1141,15 @@ End Sub
 '---------------------------------------------------------------------------------------
 '
 Private Function GetAlphaAt(ByVal x As Long, ByVal y As Long) As Byte
-
-    Dim ptr As Long
-    
-    On Error GoTo GetAlphaAt_Error
-
+    Dim sourceX As Long, sourceY As Long
+    If Not mAlphaReady Then Exit Function
     If x < 0 Or y < 0 Then Exit Function
     If x >= m_Base.Width Or y >= m_Base.Height Then Exit Function
-    
-    ' obtain a value using the pointer and stride to determine the location and structure of the memory location that holds the alpha transparency at that location
-    ptr = mScan0 + (y * mStride) + (x * 4)
-    
-    ' Read raw memory directly and return the value of the transparency as a byte
-    ' Alpha is the 4th byte (offset +3)
-    CopyMemory GetAlphaAt, ByVal (ptr + 3), 1
 
-    On Error GoTo 0
-    Exit Function
-
-GetAlphaAt_Error:
-
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure GetAlphaAt of Class Module cImageGDIP"
-
+    ' Map the displayed pixel to the original bitmap pixel.
+    sourceX = CLng(Fix(CDbl(x) * mAlphaWidth / m_Base.Width))
+    sourceY = CLng(Fix(CDbl(y) * mAlphaHeight / m_Base.Height))
+    GetAlphaAt = mAlpha(sourceX, sourceY)
 End Function
 
 '---------------------------------------------------------------------------------------
@@ -1146,18 +1160,8 @@ End Function
 '---------------------------------------------------------------------------------------
 '
 Private Sub Paint()
-   
-    On Error GoTo W_Paint_Error
-        
-    'draws the selected image bitmap onto the GDIP full screen
-    Call GdipDrawImageRectI(gdipFullScreenBitmap, mBitmap, m_Base.x, m_Base.y, m_Base.Width, m_Base.Height)
-    
-   On Error GoTo 0
-   Exit Sub
-
-W_Paint_Error:
-
-    MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure W_Paint of Class Module cwOverlay"
+    ' Legacy private entry point; draw via the same interface implementation.
+    Call IVisual_Render(gdipFullScreenBitmap)
 End Sub
  
 
@@ -1195,24 +1199,21 @@ Private Function IVisual_GetAbsoluteY() As Long
     IVisual_GetAbsoluteY = m_Base.GetAbsoluteY
 End Function
 
-Private Sub IVisual_Render(ByVal hdc As Long)
-    ' Stage 5: connect the Canvas renderer to a GDI+ Graphics context.
-    ' An HDC is not a GpGraphics handle. Existing Refresh/Paint remains in use.
-    ' Do not silently report success for an unimplemented drawing operation.
-    Err.Raise vbObjectError + 2001, "cImageGDIP.IVisual_Render", _
-              "Hierarchical rendering is deferred until Stage 5."
+Private Sub IVisual_Render(ByVal gpGraphics As Long)
+    If Not m_Base.EffectiveVisible Then Exit Sub
+    If m_Base.EffectiveOpacity <= 0 Then Exit Sub
+    If mBitmap = 0 Then Exit Sub
+    If m_Base.Width <= 0 Or m_Base.Height <= 0 Then Exit Sub
+    If mLocked Then Err.Raise vbObjectError + 2004, , "Cannot render a locked bitmap: " & mName
+
+    Call DrawVisualBitmap(gpGraphics, mBitmap, _
+                          m_Base.GetAbsoluteX, m_Base.GetAbsoluteY, _
+                          m_Base.Width, m_Base.Height, m_Base.EffectiveOpacity)
 End Sub
 
 Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
-    If Not IVisual_EffectiveVisible Or Not IVisual_EffectiveEnabled Then Exit Function
-    If IVisual_EffectiveOpacity <= 0 Then Exit Function
-
-    ' Translate host coordinates into the coordinate space used by legacy HitTest.
-    ' Preserve the existing alpha test and Boolean public method.
-    If HitTest(x - IVisual_GetAbsoluteX() + m_Base.x, _
-               y - IVisual_GetAbsoluteY() + m_Base.y) Then
-        Set IVisual_HitTest = Me
-    End If
+    ' Both the legacy and interface entry points now use host coordinates.
+    If HitTest(x, y) Then Set IVisual_HitTest = Me
 End Function
 
 Private Sub IVisual_MouseDown(Button As Integer, Shift As Integer, x As Long, y As Long)

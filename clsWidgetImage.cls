@@ -162,15 +162,15 @@ End Function
 Private Function IVisual_GetAbsoluteY() As Long
     IVisual_GetAbsoluteY = GetAbsoluteY
 End Function
-Public Sub Render(ByVal hdc As Long)
+Public Sub Render(ByVal gpGraphics As Long)
     If Not EffectiveVisible Then Exit Sub
     If EffectiveOpacity = 0 Then Exit Sub
-    RenderSelf hdc
+    RenderSelf gpGraphics
 End Sub
-Private Sub IVisual_Render(ByVal hdc As Long)
-    Render hdc
+Private Sub IVisual_Render(ByVal gpGraphics As Long)
+    Render gpGraphics
 End Sub
-Public Sub RenderSelf(ByVal hdc As Long)
+Public Sub RenderSelf(ByVal gpGraphics As Long)
     ' TODO: draw using GetAbsoluteX, GetAbsoluteY, Width, Height, EffectiveOpacity.
 End Sub
 Public Function HitTest(ByVal x As Long, ByVal y As Long) As IVisual

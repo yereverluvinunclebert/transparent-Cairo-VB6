@@ -48,6 +48,7 @@ Private Declare Function GdipGetImageGraphicsContext Lib "gdiplus" (ByVal img As
 Private Declare Function GdipSetPixelOffsetMode Lib "gdiplus" (ByVal Context As Long, ByVal PixOffsetMode As Long) As Long
 Private Declare Function GdipSetInterpolationMode Lib "GdiPlus.dll" (ByVal Graphics As Long, ByVal InterMode As Long) As Long
 Private Declare Function GdipSetSmoothingMode Lib "GdiPlus.dll" (ByVal Graphics As Long, ByVal SmoothingMode As Long) As Long
+Private Declare Function GdipDisposeImageAttributes Lib "gdiplus" (ByVal imageattr As Long) As Long
 Private Declare Function GdipCreateImageAttributes Lib "gdiplus" (ByRef imageattr As Long) As Long
 Private Declare Function GdipSetImageAttributesColorMatrix Lib "gdiplus" (ByVal imageattr As Long, ByVal ClrAdjType As ColorAdjustType, ByVal enableFlag As Long, colourMatrix As Any, grayMatrix As Any, ByVal flags As ColorMatrixFlags) As GpStatus
 Private Declare Function GdipDrawImageRectRectI Lib "gdiplus" (ByVal Context As Long, ByVal image As Long, ByVal dstX As Long, ByVal dstY As Long, ByVal dstWidth As Long, ByVal dstHeight As Long, ByVal SrcX As Long, ByVal SrcY As Long, ByVal srcWidth As Long, ByVal srcHeight As Long, ByVal srcUnit As Long, ByVal imageAttributes As Long, ByVal Callback As Long, ByVal CallbackData As Long) As Long
@@ -888,3 +889,50 @@ End Function
 
 '
 
+
+'---------------------------------------------------------------------------------------
+' Stage 5: draw a visual without allocating or altering its source bitmap.
+' gpGraphics is borrowed from the physical host. Opacity is a fraction (0 to 1).
+'---------------------------------------------------------------------------------------
+Public Sub GetVisualBitmapSize(ByVal img As Long, ByRef dx As Long, ByRef dy As Long)
+    Dim status As Long
+    status = GdipGetImageWidth(img, dx)
+    If status <> 0 Then Err.Raise vbObjectError + 2010, , "GdipGetImageWidth: " & status
+    status = GdipGetImageHeight(img, dy)
+    If status <> 0 Then Err.Raise vbObjectError + 2011, , "GdipGetImageHeight: " & status
+End Sub
+
+Public Sub DrawVisualBitmap(ByVal gpGraphics As Long, ByVal img As Long, _
+                            ByVal x As Long, ByVal y As Long, _
+                            ByVal dx As Long, ByVal dy As Long, ByVal opacity As Double)
+    Dim imageAttr As Long
+    Dim matrix As ColorMatrix
+    Dim srcWidth As Long, srcHeight As Long
+    Dim status As Long, cleanupStatus As Long
+
+    If opacity <= 0 Then Exit Sub
+    If opacity >= 1 Then
+        status = GdipDrawImageRectI(gpGraphics, img, x, y, dx, dy)
+    Else
+        Call GetVisualBitmapSize(img, srcWidth, srcHeight)
+        matrix.m(0, 0) = 1
+        matrix.m(1, 1) = 1
+        matrix.m(2, 2) = 1
+        matrix.m(3, 3) = CSng(opacity)
+        matrix.m(4, 4) = 1
+
+        status = GdipCreateImageAttributes(imageAttr)
+        If status = 0 Then
+            status = GdipSetImageAttributesColorMatrix(imageAttr, ColorAdjustTypeBitmap, _
+                        1, matrix, ByVal 0&, ColorMatrixFlagsDefault)
+            If status = 0 Then
+                status = GdipDrawImageRectRectI(gpGraphics, img, x, y, dx, dy, _
+                            0, 0, srcWidth, srcHeight, 2, imageAttr, 0, 0)
+            End If
+        End If
+        If imageAttr <> 0 Then cleanupStatus = GdipDisposeImageAttributes(imageAttr)
+    End If
+
+    If status <> 0 Then Err.Raise vbObjectError + 2012, , "DrawVisualBitmap: GDI+ status " & status
+    If cleanupStatus <> 0 Then Err.Raise vbObjectError + 2013, , "GdipDisposeImageAttributes: " & cleanupStatus
+End Sub

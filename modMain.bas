@@ -743,3 +743,30 @@ End Sub
 
 
 
+
+'---------------------------------------------------------------------------------------
+' Stage 5: redraw the complete visual tree on the existing drawing surface.
+' The host owns the Graphics object; children merely borrow it during rendering.
+'---------------------------------------------------------------------------------------
+Public Sub RedrawWidgets()
+    Dim status As Long
+    On Error GoTo RedrawWidgets_Error
+
+    If Root Is Nothing Then Exit Sub
+    If gdipFullScreenBitmap = 0 Then Exit Sub
+
+    ' Transparent black, not an opaque background. Do not allocate a new DIB.
+    status = GdipGraphicsClear(gdipFullScreenBitmap, 0&)
+    If status <> 0 Then Err.Raise vbObjectError + 2020, , "GdipGraphicsClear: " & status
+
+    Call Root.Render(gdipFullScreenBitmap)
+
+    ' FlushIntentionSync = 1: complete GDI+ drawing before presenting the DIB.
+    status = GdipFlush(gdipFullScreenBitmap, 1&)
+    If status <> 0 Then Err.Raise vbObjectError + 2021, , "GdipFlush: " & status
+    Call updateScreenUsingGDIPBitmap
+    Exit Sub
+
+RedrawWidgets_Error:
+    MsgBox "Error " & Err.Number & " (" & Err.Description & ") in RedrawWidgets of modMain"
+End Sub

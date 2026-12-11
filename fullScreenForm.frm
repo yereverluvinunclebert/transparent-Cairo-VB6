@@ -138,7 +138,7 @@ Public Sub vbFormSetup()
     On Error GoTo vbFormSetup_Error
 
     hVBFormHwnd = fullScreenForm.hwnd
-    thisHDC = fullScreenForm.hdc
+    thisHDC = fullScreenForm.hDC
     sWidgetOpacity = "100"
     sWidgetZOrder = "2"
     CanvasName = "Transparent Cairo"
@@ -178,21 +178,25 @@ Public Sub vbFormSetup()
     Call addSingleImagesToImageList
 
     'creates a bitmap section in memory that applications can write to directly
-    Call createNewGDIPBitmap ' clears the whole previously drawn image section and any animation can continue
+    Call createNewGDIPBitmap ' allocate the drawing surface once
     
-    ' now we paint the images using GDI+ extracting the image from a pre-loaded dictionary, in this case Christian Buse's VBA dictionary replacement
+    ' Create the visual objects from the pre-loaded image dictionary.
     Call addSingleImagesToFullScreenDisplay
     
     'load the XML image data (previously extracted directly from the PSD)
     Call InitialiseImageSurfacesFromXML
     
-    Call DumpCanvas(Root)
-    
-    ' Calls UpdateLayeredWindow with created GDI bitmap
-    Call updateScreenUsingGDIPBitmap
+    ' Render the complete visual tree and present the finished bitmap once.
+    Call RedrawWidgets
     
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
+    
+    Call fullScreenForm.MoveGauge(100, 100)
+    
+    Call fullScreenForm.MoveGauge(300, 150)
+    
+    'Call fullScreenForm.MoveGauge(0, 0)
 
     On Error GoTo 0
     Exit Sub
@@ -357,8 +361,7 @@ Public Sub InitialiseImageSurfacesFromXML()
     windowWidth = MainNode.selectSingleNode("@width").Text
     windowHeight = MainNode.selectSingleNode("@height").Text
 
-    ' The XML layers form one logical widget. Keep its origin at zero
-    ' until hierarchical rendering and hit testing are connected.
+    ' The XML layers form one logical widget. Start at the original origin.
     If mGaugeCanvas Is Nothing Then
         Set mGaugeCanvas = New clsWidgetCanvas
         With mGaugeCanvas
@@ -429,7 +432,7 @@ Public Sub InitialiseImageSurfacesFromXML()
                     thisImageList.AddImage sName, pngFileToLoad
                         
                     ' create an image object and write it to the full screen bitmap
-                    Call addThisImage(GAUGE_CANVAS_NAME, sName, hOffset, vOffset, Width, Height, sName, Opacity, vbNullString, True)
+                    Call addThisImage(GAUGE_CANVAS_NAME, sName, hOffset, vOffset, Width, Height, sName, Opacity, vbNullString, False)
                     
                 Else
                     MsgBox "Error, this PNG resource file seems to be missing " & pngFileToLoad
@@ -467,7 +470,7 @@ Public Sub addImagesToHitAndEventCollections(ByVal img As cImageGDIP)
 
     On Error GoTo addImagesToHitAndEventCollections_Error
 
-    ' lock the bitmap to allow alpha hit-testing
+    ' Cache alpha for hit testing; no native lock remains after this call.
     img.LockBitmap
     
     ' store in global hit-testing collection
@@ -593,7 +596,6 @@ Public Sub addThisImage(ByVal thisCanvasName As String, ByVal thisKey As String,
         .Name = thisName
         .Opacity = thisOpacity
         .Tooltip = thisTooltip
-        If thisRefresh = True Then .Refresh
     End With
     
     ' adds hit testing and event handling for each layer
@@ -601,6 +603,7 @@ Public Sub addThisImage(ByVal thisCanvasName As String, ByVal thisKey As String,
 
     ' Retain the same persistent image in the visual hierarchy.
     parentCanvas.AddChild img
+    If thisRefresh Then Call RedrawWidgets
 
     On Error GoTo 0
     Exit Sub
@@ -627,8 +630,8 @@ Public Sub addSingleImagesToFullScreenDisplay()
     
     On Error GoTo addSingleImagesToFullScreenDisplay_Error
 
-    Call addThisImage(CanvasName, "tardis", 750, 250, 200, 200, "tardis", 100, vbNullString, True)
-    Call addThisImage(CanvasName, "player", 950, 250, 200, 200, "player", 100, vbNullString, True)
+    Call addThisImage(CanvasName, "tardis", 750, 250, 200, 200, "tardis", 100, vbNullString, False)
+    Call addThisImage(CanvasName, "player", 950, 250, 200, 200, "player", 100, vbNullString, False)
 
     On Error GoTo 0
     Exit Sub
@@ -638,37 +641,10 @@ addSingleImagesToFullScreenDisplay_Error:
      MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addSingleImagesToFullScreenDisplay of Module modMain"
 End Sub
 
-
-Private Sub DumpCanvas(ByVal canvas As clsWidgetCanvas, _
-                       Optional ByVal depth As Long = 0)
-
-    Dim i As Long
-    Dim child As IVisual
-    Dim childCanvas As clsWidgetCanvas
-    Dim img As cImageGDIP
-
-    Debug.Print Space$(depth * 4) & canvas.Name & _
-                " [Canvas: " & canvas.ChildCount & " children]"
-
-    For i = 1 To canvas.ChildCount
-
-        Set child = canvas.GetChild(i)
-
-        If TypeOf child Is clsWidgetCanvas Then
-
-            Set childCanvas = child
-            Call DumpCanvas(childCanvas, depth + 1)
-
-        ElseIf TypeOf child Is cImageGDIP Then
-
-            Set img = child
-
-            Debug.Print Space$((depth + 1) * 4) & _
-                        img.Name & " [Image]"
-
-        End If
-
-    Next i
-
+' Stage 5: move the logical gauge without modifying any individual image offsets.
+Public Sub MoveGauge(ByVal x As Long, ByVal y As Long)
+    If mGaugeCanvas Is Nothing Then Exit Sub
+    mGaugeCanvas.Left = x
+    mGaugeCanvas.Top = y
+    Call RedrawWidgets
 End Sub
-

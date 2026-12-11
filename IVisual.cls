@@ -35,7 +35,8 @@ Public Function GetAbsoluteX() As Long
 End Function
 Public Function GetAbsoluteY() As Long
 End Function
-Public Sub Render(ByVal hdc As Long)
+' Render receives a borrowed GDI+ Graphics handle (not an HDC).
+Public Sub Render(ByVal gpGraphics As Long)
 End Sub
 Public Function HitTest(ByVal x As Long, ByVal y As Long) As IVisual
 End Function
