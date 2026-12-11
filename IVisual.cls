@@ -31,10 +31,17 @@ Public Property Get EffectiveEnabled() As Boolean
 End Property
 Public Property Get EffectiveOpacity() As Double
 End Property
+' Rounded host position of the transformed local origin (0, 0).
+' Use the point conversion methods for precise geometric calculations.
 Public Function GetAbsoluteX() As Long
 End Function
 Public Function GetAbsoluteY() As Long
 End Function
+' Stage 8C2: convert a point in place, retaining fractional coordinates.
+Public Sub LocalToHost(ByRef px As Double, ByRef py As Double)
+End Sub
+Public Sub HostToLocal(ByRef px As Double, ByRef py As Double)
+End Sub
 ' Render receives a borrowed GDI+ Graphics handle (not an HDC).
 Public Sub Render(ByVal gpGraphics As Long)
 End Sub

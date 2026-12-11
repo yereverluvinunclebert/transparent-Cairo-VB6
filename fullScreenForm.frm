@@ -188,12 +188,15 @@ Public Sub vbFormSetup()
     ' Render the complete visual tree and present the finished bitmap once.
     Call RedrawWidgets
     
-    Call fullScreenForm.CreateDemoWidget
-    
-    Call fullScreenForm.RotateDemoImage(45)
-    
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
+    
+Call fullScreenForm.RemoveDemoWidget
+Call fullScreenForm.CreateDemoWidget
+
+Call fullScreenForm.CreateNestedDemoWidget
+
+Call fullScreenForm.RotateDemoCanvas(90)
 
     On Error GoTo 0
     Exit Sub
@@ -852,4 +855,73 @@ Public Sub PrintDemoLocal(ByVal x As Long, ByVal y As Long)
     Set img = mDemoCanvas.GetChild(1)
     Call img.ScreenToLocal(x, y, lx, ly)
     Debug.Print "Demo local: "; lx; ly; "  Hit: "; img.HitTest(x, y)
+End Sub
+
+' Stage 8C2: rotate all images in a Canvas around a shared pivot.
+Private Sub RotateCanvas(ByVal canvas As clsWidgetCanvas, _
+                         ByVal degrees As Single, ByVal useCentre As Boolean)
+    If canvas Is Nothing Then Exit Sub
+
+    If useCentre Then
+        canvas.RotationPointX = canvas.Width \ 2
+        canvas.RotationPointY = canvas.Height \ 2
+    Else
+        canvas.RotationPointX = 0
+        canvas.RotationPointY = 0
+    End If
+
+    canvas.Rotate = degrees
+    Call RedrawWidgets
+End Sub
+
+Public Sub RotateDemoCanvas(ByVal degrees As Single, _
+                            Optional ByVal useCentre As Boolean = True)
+    Call RotateCanvas(mDemoCanvas, degrees, useCentre)
+End Sub
+
+Public Sub RotateGauge(ByVal degrees As Single, _
+                       Optional ByVal useCentre As Boolean = True)
+    Call RotateCanvas(mGaugeCanvas, degrees, useCentre)
+End Sub
+
+' Inspect a forward transformation and its inverse without pixel rounding.
+Public Sub PrintDemoHost(ByVal x As Double, ByVal y As Double)
+    Dim visual As IVisual
+    Dim px As Double, py As Double
+
+    If mDemoCanvas Is Nothing Then Exit Sub
+    If mDemoCanvas.ChildCount = 0 Then Exit Sub
+    Set visual = mDemoCanvas.GetChild(1)
+
+    px = x
+    py = y
+    Call visual.LocalToHost(px, py)
+    Debug.Print "Demo host: "; px; py
+    Call visual.HostToLocal(px, py)
+    Debug.Print "Round trip local: "; px; py
+End Sub
+
+' Optional nested drag test: call after CreateDemoWidget, before removing images.
+' This Canvas deliberately sits outside its parent's nominal bounds (no clipping).
+Public Sub CreateNestedDemoWidget()
+    Dim canvas As clsWidgetCanvas, img As cImageGDIP
+    Dim errNumber As Long, errDescription As String
+
+    If mDemoCanvas Is Nothing Then Exit Sub
+    If mDemoCanvas.ChildCount <> 2 Then Exit Sub
+    On Error GoTo CreateNestedDemoWidget_Error
+
+    Set canvas = CreateCanvas(mDemoCanvas, "Nested demo", 260, 0, 80, 80, True)
+    Set img = CreateImage(canvas, "tardis", 0, 0, 80, 80, "tardis")
+    canvas.RotationPointX = 40
+    canvas.RotationPointY = 40
+    canvas.Rotate = 30
+    Call RedrawWidgets
+    Exit Sub
+
+CreateNestedDemoWidget_Error:
+    errNumber = Err.Number
+    errDescription = Err.Description
+    If Not canvas Is Nothing Then Call RemoveVisual(canvas)
+    Err.Raise errNumber, "CreateNestedDemoWidget", errDescription
 End Sub

@@ -29,10 +29,18 @@ Private m_Visible As Boolean
 Private m_Enabled As Boolean
 Private m_Opacity As Long
 
+' Shared rotation state for both images and Canvases.
+Private m_Rotate As Single
+Private m_RotationPointX As Long
+Private m_RotationPointY As Long
+Private m_Cosine As Double
+Private m_Sine As Double
+
 Private Sub Class_Initialize()
     m_Visible = True
     m_Enabled = True
     m_Opacity = 100
+    m_Cosine = 1#
 End Sub
 
 Public Property Get x() As Long
@@ -99,13 +107,15 @@ Public Property Set Parent(ByVal Value As IVisual)
 End Property
 
 Public Function GetAbsoluteX() As Long
-    GetAbsoluteX = m_X
-    If Not m_Parent Is Nothing Then GetAbsoluteX = GetAbsoluteX + m_Parent.GetAbsoluteX
+    Dim px As Double, py As Double
+    Call LocalToHost(px, py)
+    GetAbsoluteX = CLng(px)
 End Function
 
 Public Function GetAbsoluteY() As Long
-    GetAbsoluteY = m_Y
-    If Not m_Parent Is Nothing Then GetAbsoluteY = GetAbsoluteY + m_Parent.GetAbsoluteY
+    Dim px As Double, py As Double
+    Call LocalToHost(px, py)
+    GetAbsoluteY = CLng(py)
 End Function
 
 Public Property Get EffectiveVisible() As Boolean
@@ -124,8 +134,76 @@ Public Property Get EffectiveOpacity() As Double
 End Property
 
 Public Function ContainsPoint(ByVal x As Long, ByVal y As Long) As Boolean
-    Dim ax As Long, ay As Long
-    ax = GetAbsoluteX
-    ay = GetAbsoluteY
-    ContainsPoint = (x >= ax And x < ax + m_Width And y >= ay And y < ay + m_Height)
+    Dim px As Double, py As Double
+    px = x
+    py = y
+    Call HostToLocal(px, py)
+    ContainsPoint = (px >= 0 And px < m_Width And py >= 0 And py < m_Height)
 End Function
+
+'---------------------------------------------------------------------------------------
+' Stage 8C2: common rotation properties and hierarchical point transformations.
+' All pivots are in local displayed pixels. Positive angles are clockwise.
+'---------------------------------------------------------------------------------------
+Public Property Get Rotate() As Single
+    Rotate = m_Rotate
+End Property
+
+Public Property Let Rotate(ByVal Value As Single)
+    Dim cosine As Double, sine As Double
+    If m_Rotate = Value Then Exit Property
+    Call GetVisualRotation(Value, cosine, sine)
+    m_Cosine = cosine
+    m_Sine = sine
+    m_Rotate = Value
+End Property
+
+Public Property Get RotationPointX() As Long
+    RotationPointX = m_RotationPointX
+End Property
+
+Public Property Let RotationPointX(ByVal Value As Long)
+    m_RotationPointX = Value
+End Property
+
+Public Property Get RotationPointY() As Long
+    RotationPointY = m_RotationPointY
+End Property
+
+Public Property Let RotationPointY(ByVal Value As Long)
+    m_RotationPointY = Value
+End Property
+
+' Apply this visual's rotation and translation, then its ancestors'.
+Public Sub LocalToHost(ByRef px As Double, ByRef py As Double)
+    Dim dx As Double, dy As Double
+
+    If m_Cosine <> 1# Or m_Sine <> 0# Then
+        dx = px - m_RotationPointX
+        dy = py - m_RotationPointY
+        px = m_RotationPointX + m_Cosine * dx - m_Sine * dy
+        py = m_RotationPointY + m_Sine * dx + m_Cosine * dy
+    End If
+
+    px = px + m_x
+    py = py + m_y
+
+    If Not m_Parent Is Nothing Then Call m_Parent.LocalToHost(px, py)
+End Sub
+
+' Inverse: undo the ancestors first, then this visual's translation and rotation.
+Public Sub HostToLocal(ByRef px As Double, ByRef py As Double)
+    Dim dx As Double, dy As Double
+
+    If Not m_Parent Is Nothing Then Call m_Parent.HostToLocal(px, py)
+
+    px = px - m_x
+    py = py - m_y
+
+    If m_Cosine <> 1# Or m_Sine <> 0# Then
+        dx = px - m_RotationPointX
+        dy = py - m_RotationPointY
+        px = m_RotationPointX + m_Cosine * dx + m_Sine * dy
+        py = m_RotationPointY - m_Sine * dx + m_Cosine * dy
+    End If
+End Sub

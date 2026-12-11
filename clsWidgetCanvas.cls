@@ -27,11 +27,8 @@ Private m_Base As clsVisualBase
 Private m_Name As String
 Private m_Tooltip As String
 Private m_ScaleSize As Single
-Private m_Rotate As Single
 Private m_Locked As Long
 Private m_Draggable As Boolean
-Private m_RotationPointX As Long
-Private m_RotationPointY As Long
 Private m_Children As Collection
 Public Event MouseDown(Button As Integer, Shift As Integer, x As Single, y As Single)
 Public Event MouseMove(Button As Integer, Shift As Integer, x As Single, y As Single)
@@ -140,11 +137,11 @@ Public Property Let ScaleSize(ByVal Value As Single)
 End Property
 
 Public Property Get Rotate() As Single
-    Rotate = m_Rotate
+    Rotate = m_Base.Rotate
 End Property
 
 Public Property Let Rotate(ByVal Value As Single)
-    m_Rotate = Value
+    m_Base.Rotate = Value
 End Property
 
 Public Property Get Draggable() As Boolean
@@ -164,19 +161,19 @@ Public Property Let Locked(ByVal Value As Long)
 End Property
 
 Public Property Get RotationPointX() As Long
-    RotationPointX = m_RotationPointX
+    RotationPointX = m_Base.RotationPointX
 End Property
 
 Public Property Let RotationPointX(ByVal Value As Long)
-    m_RotationPointX = Value
+    m_Base.RotationPointX = Value
 End Property
 
 Public Property Get RotationPointY() As Long
-    RotationPointY = m_RotationPointY
+    RotationPointY = m_Base.RotationPointY
 End Property
 
 Public Property Let RotationPointY(ByVal Value As Long)
-    m_RotationPointY = Value
+    m_Base.RotationPointY = Value
 End Property
 
 
@@ -315,14 +312,35 @@ Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
     Set IVisual_HitTest = HitTest(x, y)
 End Function
 Private Sub IVisual_MouseDown(Button As Integer, Shift As Integer, x As Long, y As Long)
+    Dim px As Double, py As Double
     If Not EffectiveVisible Or Not EffectiveEnabled Then Exit Sub
-    RaiseEvent MouseDown(Button, Shift, CSng(x - GetAbsoluteX), CSng(y - GetAbsoluteY))
+    px = x
+    py = y
+    Call m_Base.HostToLocal(px, py)
+    RaiseEvent MouseDown(Button, Shift, CSng(px), CSng(py))
 End Sub
 Private Sub IVisual_MouseMove(Button As Integer, Shift As Integer, x As Long, y As Long)
+    Dim px As Double, py As Double
     If Not EffectiveVisible Or Not EffectiveEnabled Then Exit Sub
-    RaiseEvent MouseMove(Button, Shift, CSng(x - GetAbsoluteX), CSng(y - GetAbsoluteY))
+    px = x
+    py = y
+    Call m_Base.HostToLocal(px, py)
+    RaiseEvent MouseMove(Button, Shift, CSng(px), CSng(py))
 End Sub
 Private Sub IVisual_MouseUp(Button As Integer, Shift As Integer, x As Long, y As Long)
+    Dim px As Double, py As Double
     If Not EffectiveVisible Or Not EffectiveEnabled Then Exit Sub
-    RaiseEvent MouseUp(Button, Shift, CSng(x - GetAbsoluteX), CSng(y - GetAbsoluteY))
+    px = x
+    py = y
+    Call m_Base.HostToLocal(px, py)
+    RaiseEvent MouseUp(Button, Shift, CSng(px), CSng(py))
+End Sub
+
+' Stage 8C2: use the same point transformations for all visual types.
+Private Sub IVisual_LocalToHost(ByRef px As Double, ByRef py As Double)
+    Call m_Base.LocalToHost(px, py)
+End Sub
+
+Private Sub IVisual_HostToLocal(ByRef px As Double, ByRef py As Double)
+    Call m_Base.HostToLocal(px, py)
 End Sub

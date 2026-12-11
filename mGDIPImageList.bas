@@ -945,41 +945,51 @@ Public Sub GetVisualRotation(ByVal degrees As Single, _
 End Sub
 
 Public Sub DrawVisualBitmap(ByVal gpGraphics As Long, ByVal img As Long, _
-                            ByVal x As Long, ByVal y As Long, _
-                            ByVal dx As Long, ByVal dy As Long, ByVal opacity As Double, _
-                            Optional ByVal degrees As Single = 0, _
-                            Optional ByVal pivotX As Long = 0, _
-                            Optional ByVal pivotY As Long = 0)
+                            ByVal visual As IVisual, _
+                            ByVal dx As Long, ByVal dy As Long, ByVal opacity As Double)
     Dim imageAttr As Long
     Dim matrix As ColorMatrix
     Dim srcWidth As Long, srcHeight As Long
     Dim status As Long, cleanupStatus As Long
-    Dim cosine As Double, sine As Double
     Dim points(0 To 2) As VisualPointF
-    Dim originX As Double, originY As Double
-    Dim rotated As Boolean
+    Dim x0 As Double, y0 As Double
+    Dim x1 As Double, y1 As Double
+    Dim x2 As Double, y2 As Double
+    Dim x As Long, y As Long
+    Dim usePoints As Boolean
 
-    If opacity <= 0 Then Exit Sub
-    Call GetVisualRotation(degrees, cosine, sine)
-    rotated = (cosine <> 1# Or sine <> 0#)
+    If opacity <= 0 Or dx <= 0 Or dy <= 0 Then Exit Sub
 
-    ' Retain the original fast path for opaque, unrotated images.
-    If Not rotated And opacity >= 1 Then
+    ' Transform the three corners through the whole visual hierarchy.
+    x1 = dx
+    y2 = dy
+    Call visual.LocalToHost(x0, y0)
+    Call visual.LocalToHost(x1, y1)
+    Call visual.LocalToHost(x2, y2)
+
+    ' Preserve the integer rectangle fast path for pure integral translation.
+    ' Fractional origins and any other transform use the three-point API.
+    usePoints = (x0 <> Fix(x0) Or y0 <> Fix(y0) Or _
+                 x1 <> x0 + dx Or y1 <> y0 Or _
+                 x2 <> x0 Or y2 <> y0 + dy)
+
+    If Not usePoints Then
+        x = CLng(x0)
+        y = CLng(y0)
+    End If
+
+    If Not usePoints And opacity >= 1 Then
         status = GdipDrawImageRectI(gpGraphics, img, x, y, dx, dy)
     Else
         Call GetVisualBitmapSize(img, srcWidth, srcHeight)
 
-        If rotated Then
-            ' Transform the upper-left, upper-right and lower-left corners.
-            ' The pivot is expressed in displayed image-local pixels.
-            originX = CDbl(x) + pivotX - cosine * pivotX + sine * pivotY
-            originY = CDbl(y) + pivotY - sine * pivotX - cosine * pivotY
-            points(0).x = CSng(originX)
-            points(0).y = CSng(originY)
-            points(1).x = CSng(originX + cosine * dx)
-            points(1).y = CSng(originY + sine * dx)
-            points(2).x = CSng(originX - sine * dy)
-            points(2).y = CSng(originY + cosine * dy)
+        If usePoints Then
+            points(0).x = CSng(x0)
+            points(0).y = CSng(y0)
+            points(1).x = CSng(x1)
+            points(1).y = CSng(y1)
+            points(2).x = CSng(x2)
+            points(2).y = CSng(y2)
         End If
 
         If opacity < 1 Then
@@ -997,7 +1007,7 @@ Public Sub DrawVisualBitmap(ByVal gpGraphics As Long, ByVal img As Long, _
         End If
 
         If status = 0 Then
-            If rotated Then
+            If usePoints Then
                 ' UnitPixel = 2. No change to the shared Graphics transform.
                 status = GdipDrawImagePointsRect(gpGraphics, img, points(0), 3, _
                             0!, 0!, CSng(srcWidth), CSng(srcHeight), 2, imageAttr, 0, 0)

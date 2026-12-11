@@ -34,12 +34,8 @@ Private mIndex As Integer
 Private mName As String
 
 Private mScaleSize As Single
-Private mRotate As Single ' Clockwise degrees
 Private mTooltip As String
 Private mBitmap As Long
-' Pivot in displayed image-local pixels (default 0, 0).
-Private mRotationPointX As Long
-Private mRotationPointY As Long
 
 Private mBmpData As BitmapData
 Private mScan0 As Long
@@ -72,7 +68,6 @@ Private Sub Class_Initialize()
      mIndex = 0
      mName = vbNullString
      mScaleSize = 1
-     mRotate = 0
      mTooltip = vbNullString
      mBitmap = 0
 
@@ -601,7 +596,7 @@ End Property
 Public Property Get Rotate() As Single
    On Error GoTo RotateGet_Error
 
-   Rotate = mRotate
+   Rotate = m_Base.Rotate
 
    On Error GoTo 0
    Exit Property
@@ -620,7 +615,7 @@ End Property
 Public Property Let Rotate(ByVal newValue As Single)
    On Error GoTo RotateLet_Error
 
-    If mRotate <> newValue Then mRotate = newValue Else Exit Property
+    If m_Base.Rotate <> newValue Then m_Base.Rotate = newValue Else Exit Property
     
 
 
@@ -847,7 +842,7 @@ End Property
 Public Property Get RotationPointX() As Long
    On Error GoTo RotationPointXGet_Error
 
-   RotationPointX = mRotationPointX
+   RotationPointX = m_Base.RotationPointX
 
    On Error GoTo 0
    Exit Property
@@ -866,7 +861,7 @@ End Property
 Public Property Let RotationPointX(ByVal newValue As Long)
    On Error GoTo RotationPointXLet_Error
 
-    If mRotationPointX <> newValue Then mRotationPointX = newValue Else Exit Property
+    If m_Base.RotationPointX <> newValue Then m_Base.RotationPointX = newValue Else Exit Property
     
    On Error GoTo 0
    Exit Property
@@ -887,7 +882,7 @@ End Property
 Public Property Get RotationPointY() As Long
    On Error GoTo RotationPointYGet_Error
 
-   RotationPointY = mRotationPointY
+   RotationPointY = m_Base.RotationPointY
 
    On Error GoTo 0
    Exit Property
@@ -906,7 +901,7 @@ End Property
 Public Property Let RotationPointY(ByVal newValue As Long)
    On Error GoTo RotationPointYLet_Error
 
-    If mRotationPointY <> newValue Then mRotationPointY = newValue Else Exit Property
+    If m_Base.RotationPointY <> newValue Then m_Base.RotationPointY = newValue Else Exit Property
     
    On Error GoTo 0
    Exit Property
@@ -1047,25 +1042,14 @@ ScreenToLocal_Error:
      MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure ScreenToLocal of Class Module cImageGDIP"
 End Sub
 
-' Stage 8C1: the inverse of the forward rotation in DrawVisualBitmap.
+' Stage 8C2: delegate inverse transformation of the entire parent chain.
 ' Host coordinates are relative to the drawing surface, not desktop origin.
 ' Keep fractional local coordinates until the source alpha pixel is selected.
 Private Sub HostToLocal(ByVal x As Long, ByVal y As Long, _
                         ByRef lx As Double, ByRef ly As Double)
-    Dim cosine As Double, sine As Double
-    Dim dx As Double, dy As Double
-
-    lx = CDbl(x) - m_Base.GetAbsoluteX
-    ly = CDbl(y) - m_Base.GetAbsoluteY
-    If mRotate = 0 Then Exit Sub
-
-    Call GetVisualRotation(mRotate, cosine, sine)
-    If cosine = 1# And sine = 0# Then Exit Sub
-
-    dx = lx - mRotationPointX
-    dy = ly - mRotationPointY
-    lx = mRotationPointX + cosine * dx + sine * dy
-    ly = mRotationPointY - sine * dx + cosine * dy
+    lx = CDbl(x)
+    ly = CDbl(y)
+    Call m_Base.HostToLocal(lx, ly)
 End Sub
 
 '---------------------------------------------------------------------------------------
@@ -1220,10 +1204,10 @@ Private Sub IVisual_Render(ByVal gpGraphics As Long)
     If m_Base.Width <= 0 Or m_Base.Height <= 0 Then Exit Sub
     If mLocked Then Err.Raise vbObjectError + 2004, , "Cannot render a locked bitmap: " & mName
 
-    Call DrawVisualBitmap(gpGraphics, mBitmap, _
-                          m_Base.GetAbsoluteX, m_Base.GetAbsoluteY, _
-                          m_Base.Width, m_Base.Height, m_Base.EffectiveOpacity, _
-                          mRotate, mRotationPointX, mRotationPointY)
+    Dim visual As IVisual
+    Set visual = Me
+    Call DrawVisualBitmap(gpGraphics, mBitmap, visual, _
+                          m_Base.Width, m_Base.Height, m_Base.EffectiveOpacity)
 End Sub
 
 Private Function IVisual_HitTest(ByVal x As Long, ByVal y As Long) As IVisual
@@ -1251,4 +1235,13 @@ Private Sub IVisual_MouseUp(Button As Integer, Shift As Integer, x As Long, y As
     ' Allow the matching release to reach its original event handler.
     Call ScreenToLocal(x, y, lx, ly)
     Call RaiseMouseUp(Button, Shift, lx, ly)
+End Sub
+
+' Stage 8C2: use the same point transformations for all visual types.
+Private Sub IVisual_LocalToHost(ByRef px As Double, ByRef py As Double)
+    Call m_Base.LocalToHost(px, py)
+End Sub
+
+Private Sub IVisual_HostToLocal(ByRef px As Double, ByRef py As Double)
+    Call m_Base.HostToLocal(px, py)
 End Sub

@@ -37,8 +37,8 @@ Public gActiveVisual As IVisual
 
 ' Drag state is separate from ordinary image mouse capture.
 Private mDragCanvas As clsWidgetCanvas
-Private mDragOffsetX As Long
-Private mDragOffsetY As Long
+Private mDragOffsetX As Double
+Private mDragOffsetY As Double
 
 ' The nearest opted-in Canvas is the drag target. A locked target
 ' does not fall through to an outer Canvas. Never drag the root.
@@ -59,6 +59,25 @@ Private Function FindDragCanvas(ByVal visual As IVisual) As clsWidgetCanvas
     Loop
 End Function
 
+' Map the host mouse position into the drag target's parent coordinate space.
+' The target's Left and Top are expressed in that same space.
+Private Sub DragParentPoint(ByVal canvas As clsWidgetCanvas, _
+                            ByVal x As Long, ByVal y As Long, _
+                            ByRef px As Double, ByRef py As Double)
+    Dim parent As IVisual
+    px = CDbl(x)
+    py = CDbl(y)
+    Set parent = canvas.Parent
+    If Not parent Is Nothing Then Call parent.HostToLocal(px, py)
+End Sub
+
+Private Sub BeginCanvasDrag(ByVal x As Long, ByVal y As Long)
+    Dim px As Double, py As Double
+    Call DragParentPoint(mDragCanvas, x, y, px, py)
+    mDragOffsetX = px - mDragCanvas.Left
+    mDragOffsetY = py - mDragCanvas.Top
+End Sub
+
 Private Sub ClearDragState()
     Set mDragCanvas = Nothing
     mDragOffsetX = 0
@@ -66,7 +85,7 @@ Private Sub ClearDragState()
 End Sub
 
 Private Sub UpdateCanvasDrag(ByVal x As Long, ByVal y As Long)
-    Dim parent As IVisual
+    Dim px As Double, py As Double
     Dim newX As Long, newY As Long
 
     If mDragCanvas Is Nothing Then Exit Sub
@@ -77,14 +96,11 @@ Private Sub UpdateCanvasDrag(ByVal x As Long, ByVal y As Long)
         Exit Sub
     End If
 
-    ' Convert the desired absolute origin into parent-local coordinates.
-    newX = x - mDragOffsetX
-    newY = y - mDragOffsetY
-    Set parent = mDragCanvas.Parent
-    If Not parent Is Nothing Then
-        newX = newX - parent.GetAbsoluteX
-        newY = newY - parent.GetAbsoluteY
-    End If
+    ' Preserve the grab offset in parent-local coordinates, even if the
+    ' parent is rotated. Round only when assigning the Long properties.
+    Call DragParentPoint(mDragCanvas, x, y, px, py)
+    newX = CLng(px - mDragOffsetX)
+    newY = CLng(py - mDragOffsetY)
 
     If newX = mDragCanvas.Left And newY = mDragCanvas.Top Then Exit Sub
     mDragCanvas.Left = newX
@@ -160,8 +176,7 @@ Public Function SubclassProc(ByVal hwnd As Long, ByVal Msg As Long, _
                         If (shift And 1) <> 0 Then
                             Set mDragCanvas = FindDragCanvas(visual)
                             If Not mDragCanvas Is Nothing Then
-                                mDragOffsetX = x - mDragCanvas.GetAbsoluteX
-                                mDragOffsetY = y - mDragCanvas.GetAbsoluteY
+                                Call BeginCanvasDrag(x, y)
                                 Call SetCapture(hwnd)
                                 If GetCapture() <> hwnd Then Call ClearDragState
                                 GoTo ForwardMessage
