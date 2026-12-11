@@ -1229,7 +1229,8 @@ Private Sub IVisual_MouseMove(Button As Integer, Shift As Integer, x As Long, y 
 End Sub
 
 Private Sub IVisual_MouseUp(Button As Integer, Shift As Integer, x As Long, y As Long)
-    If Not IVisual_EffectiveVisible Or Not IVisual_EffectiveEnabled Then Exit Sub
+    ' A captured press may end after the visual becomes hidden or disabled.
+    ' Allow the matching release to reach its original event handler.
     Call RaiseMouseUp(Button, Shift, CSng(x - IVisual_GetAbsoluteX()), _
                      CSng(y - IVisual_GetAbsoluteY()))
 End Sub

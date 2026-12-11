@@ -138,15 +138,14 @@ Public Sub vbFormSetup()
     On Error GoTo vbFormSetup_Error
 
     hVBFormHwnd = fullScreenForm.hwnd
-    thisHDC = fullScreenForm.hDC
+    thisHDC = fullScreenForm.hdc
     sWidgetOpacity = "100"
     sWidgetZOrder = "2"
     CanvasName = "Transparent Cairo"
     
     Set Root = New clsWidgetCanvas
         
-    ' standard VB6 collections used for hit testing and event capture
-    Set gHitTestCollection = New Collection
+    ' standard VB6 collection used for event capture
     Set mEventHostCollection = New Collection
     
     ' subclass the form to capture events
@@ -191,12 +190,6 @@ Public Sub vbFormSetup()
     
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
-    
-    Call fullScreenForm.MoveGauge(100, 100)
-    
-    Call fullScreenForm.MoveGauge(300, 150)
-    
-    'Call fullScreenForm.MoveGauge(0, 0)
 
     On Error GoTo 0
     Exit Sub
@@ -264,22 +257,23 @@ End Sub
 
 
 Public Sub ReleaseVisuals()
-    Dim img As cImageGDIP
+    Dim eventHost As cImageEventHost
 
     ' Stop dispatching mouse messages before releasing visual references.
     If gPrevWndProc <> 0 Then
         SetWindowLong Me.hwnd, GWL_WNDPROC, gPrevWndProc
         gPrevWndProc = 0
     End If
-    If Not gActiveImage Is Nothing Then
-        ReleaseCapture
-        Set gActiveImage = Nothing
-    End If
+    Call CancelVisualCapture(Me.hwnd)
 
-    ' Release locks while the native image resources are still valid.
-    If Not gHitTestCollection Is Nothing Then
-        For Each img In gHitTestCollection
-            img.UnlockBitmap
+    ' Release alpha caches and explicitly disconnect the event sinks.
+    ' Each registered event host references the original persistent image.
+    If Not mEventHostCollection Is Nothing Then
+        For Each eventHost In mEventHostCollection
+            If Not eventHost.bubblingEventImg Is Nothing Then
+                eventHost.bubblingEventImg.UnlockBitmap
+                Set eventHost.bubblingEventImg = Nothing
+            End If
         Next
     End If
 
@@ -288,7 +282,6 @@ Public Sub ReleaseVisuals()
     Set mGaugeCanvas = Nothing
     Set Root = Nothing
     Set mEventHostCollection = Nothing
-    Set gHitTestCollection = Nothing
 End Sub
 
 
@@ -458,23 +451,21 @@ End Sub
 
 
 '---------------------------------------------------------------------------------------
-' Procedure : addImagesToHitAndEventCollections
+' Procedure : registerImageEvents
 ' Author    : beededea
 ' Date      : 24/03/2026
-' Purpose   : Registers an existing image object for hit testing and event handling.
+' Purpose   : Caches image alpha and registers an event sink for an existing image.
 '
 '---------------------------------------------------------------------------------------
 '
-Public Sub addImagesToHitAndEventCollections(ByVal img As cImageGDIP)
+Public Sub registerImageEvents(ByVal img As cImageGDIP)
     Dim eventHost As cImageEventHost
 
-    On Error GoTo addImagesToHitAndEventCollections_Error
+    On Error GoTo registerImageEvents_Error
 
     ' Cache alpha for hit testing; no native lock remains after this call.
     img.LockBitmap
     
-    ' store in global hit-testing collection
-    gHitTestCollection.Add img
     
                             
     ' Now add the same image bitmap to a separate collection to act as a sink host for event trapping on each distinct image layer
@@ -496,9 +487,9 @@ Public Sub addImagesToHitAndEventCollections(ByVal img As cImageGDIP)
     On Error GoTo 0
     Exit Sub
 
-addImagesToHitAndEventCollections_Error:
+registerImageEvents_Error:
 
-     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure addImagesToHitAndEventCollections of Form fullScreenForm"
+     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure registerImageEvents of Form fullScreenForm"
 
 End Sub
 
@@ -598,8 +589,8 @@ Public Sub addThisImage(ByVal thisCanvasName As String, ByVal thisKey As String,
         .Tooltip = thisTooltip
     End With
     
-    ' adds hit testing and event handling for each layer
-    Call addImagesToHitAndEventCollections(img)
+    ' caches alpha and registers event handling for each layer
+    Call registerImageEvents(img)
 
     ' Retain the same persistent image in the visual hierarchy.
     parentCanvas.AddChild img
