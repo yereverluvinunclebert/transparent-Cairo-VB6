@@ -11,6 +11,22 @@ Attribute VB_Name = "modMain"
 Option Explicit
 
 Public Root As clsWidgetCanvas
+
+' Stage 8D2: supported animation properties and easing curves.
+Public Enum VisualAnimationProperty
+    vaLeft = 1
+    vaTop = 2
+    vaRotate = 3
+    vaScaleSize = 4
+    vaOpacity = 5
+End Enum
+
+Public Enum VisualAnimationEasing
+    vaLinear = 0
+    vaEaseIn = 1
+    vaEaseOut = 2
+    vaEaseInOut = 3
+End Enum
   
   
 '---------------------------------------------------------------------------------------
