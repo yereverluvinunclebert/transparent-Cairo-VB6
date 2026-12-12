@@ -22,6 +22,41 @@ Private mStart As Currency
 Private mDurationMs As Long
 Private mFrom As Double
 Private mTo As Double
+Private mResult As VisualAnimationResult
+Private mNotified As Boolean
+
+' Delivered by the scheduler, never by Advance or cancellation itself.
+Public Event Finished(ByVal result As VisualAnimationResult, ByVal visual As IVisual)
+
+Public Property Get Result() As VisualAnimationResult
+    Result = mResult
+End Property
+
+Friend Sub MarkFinished(ByVal outcome As VisualAnimationResult)
+    If mResult <> vaRunning Then Exit Sub
+    mResult = outcome
+End Sub
+
+Friend Sub DeliverFinished()
+    Dim visual As IVisual
+    If mResult = vaRunning Or mNotified Then Exit Sub
+    mNotified = True
+    Set visual = mTarget
+    ' Do not keep a detached visual alive through an application-held handle.
+    Set mTarget = Nothing
+    On Error GoTo Event_Error
+    RaiseEvent Finished(mResult, visual)
+    Exit Sub
+Event_Error:
+    Debug.Print "Animation Finished event: " & Err.Number & " - " & Err.Description
+End Sub
+
+' Shutdown and scheduler failure suppress callbacks, but release targets.
+Friend Sub DiscardNotification(ByVal outcome As VisualAnimationResult)
+    Call MarkFinished(outcome)
+    mNotified = True
+    Set mTarget = Nothing
+End Sub
 
 Friend Sub Initialise(ByVal visual As IVisual, _
                       ByVal propertyId As VisualAnimationProperty, _
@@ -55,11 +90,11 @@ Friend Sub Initialise(ByVal visual As IVisual, _
     mFrom = ReadValue()
 End Sub
 
-Friend Property Get Target() As IVisual
+Public Property Get Target() As IVisual
     Set Target = mTarget
 End Property
 
-Friend Property Get AnimatedProperty() As VisualAnimationProperty
+Public Property Get AnimatedProperty() As VisualAnimationProperty
     AnimatedProperty = mMember
 End Property
 

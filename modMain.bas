@@ -27,6 +27,17 @@ Public Enum VisualAnimationEasing
     vaEaseOut = 2
     vaEaseInOut = 3
 End Enum
+
+' Stage 8D3: terminal outcomes are not all successful completions.
+Public Enum VisualAnimationResult
+    vaRunning = 0
+    vaCompleted = 1
+    vaCancelled = 2
+    vaReplaced = 3
+    vaDetached = 4
+    vaShutdown = 5
+    vaFailed = 6
+End Enum
   
   
 '---------------------------------------------------------------------------------------

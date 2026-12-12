@@ -116,6 +116,17 @@ Private mFrameBusy As Boolean
 Private mScheduledFrames As Double
 Private mAnimations As Collection
 Private mAnimationFrequency As Currency
+' Terminal tracks wait here until collection traversal and rendering finish.
+Private mAnimationNotifications As Collection
+Private WithEvents mDemoPuffScale As cVisualAnimation
+Attribute mDemoPuffScale.VB_VarHelpID = -1
+Private WithEvents mDemoPuffFade As cVisualAnimation
+Attribute mDemoPuffFade.VB_VarHelpID = -1
+Private WithEvents mDemoWatch As cVisualAnimation
+Attribute mDemoWatch.VB_VarHelpID = -1
+Private mWatchReturn As Boolean
+Private mWatchStart As Long
+Private mWatchDuration As Long
 
 
 '---------------------------------------------------------------------------------------
@@ -208,42 +219,18 @@ Public Sub vbFormSetup()
     Call RedrawWidgets
     mScheduledFrames = 0
     Set mAnimations = New Collection
+    Set mAnimationNotifications = New Collection
     mAnimationFrequency = 0
     mSchedulerReady = True
-    
-'Call fullScreenForm.CreateDemoWidget
-
-'OK
-'Call fullScreenForm.AnimateDemoCanvas(450, 2000)
-
-' bad
-'Call fullScreenForm.AnimateDemoProperty( _
-'    vaLeft, 100, 2000, vaEaseIn)
-
-' OK
-'Call fullScreenForm.AnimateDemoProperty( _
-'    vaLeft, 450, 2000, vaEaseOut)
-    
-' bad
-'Call fullScreenForm.AnimateDemoProperty( _
-'    vaLeft, 100, 2000, vaEaseInOut)
-
-Call fullScreenForm.RemoveDemoWidget
-Call fullScreenForm.CreateDemoWidget
-Call fullScreenForm.AnimateDemoProperty( _
-    vaLeft, 450, 4000, vaEaseInOut)
-
-Call fullScreenForm.AnimateDemoProperty( _
-    vaOpacity, 30, 2000, vaEaseOut)
-
-Call fullScreenForm.AnimateDemoProperty( _
-    vaScaleSize, 0.5, 6000, vaEaseInOut)
-
-'Call fullScreenForm.AnimateDemoEffects(3000)
     
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
 
+'Call fullScreenForm.CreateDemoWidget
+Call fullScreenForm.RemoveDemoWidget
+Call fullScreenForm.CreateDemoWidget
+
+Call fullScreenForm.PuffDemoWidget(5000)
     On Error GoTo 0
     Exit Sub
 
@@ -322,7 +309,7 @@ Public Sub ReleaseVisuals()
     mSchedulerReady = False
     tmrWidgetFrame.Enabled = False
     mFramePending = False
-    Set mAnimations = Nothing
+    Call DiscardAnimations(vaShutdown)
 
     ' Stop dispatching mouse messages before releasing visual references.
     If gPrevWndProc <> 0 Then
@@ -804,7 +791,7 @@ Public Sub RemoveVisual(ByVal visual As IVisual, _
     If visual Is rootVisual Then Err.Raise 5, "RemoveVisual", "Cannot remove the root canvas"
 
     ' Stop capture before detaching the target or any of its descendants.
-    Call CancelAnimationForVisual(visual)
+    Call CancelAnimationForVisual(visual, vaDetached)
     Call CancelCaptureForVisual(visual)
     Call DestroyVisual(visual)
     If thisRefresh Then Call RedrawWidgets
@@ -1042,9 +1029,13 @@ Private Function AnimationCount() As Long
     If Not mAnimations Is Nothing Then AnimationCount = mAnimations.count
 End Function
 
+Private Function NotificationCount() As Long
+    If Not mAnimationNotifications Is Nothing Then NotificationCount = mAnimationNotifications.count
+End Function
+
 Private Sub UpdateFrameTimer()
     Dim needed As Boolean
-    needed = mSchedulerReady And (mFramePending Or AnimationCount() > 0)
+    needed = mSchedulerReady And (mFramePending Or AnimationCount() > 0 Or NotificationCount() > 0)
     If tmrWidgetFrame.Enabled <> needed Then tmrWidgetFrame.Enabled = needed
 End Sub
 
@@ -1055,23 +1046,32 @@ Public Sub AnimateVisual(ByVal visual As IVisual, _
                          ByVal destination As Double, _
                          ByVal durationMs As Long, _
                          Optional ByVal easing As VisualAnimationEasing = vaLinear)
+    Dim animation As cVisualAnimation
+    Set animation = StartVisualAnimation(visual, propertyId, destination, durationMs, easing)
+End Sub
+
+Public Function StartVisualAnimation(ByVal visual As IVisual, _
+                         ByVal propertyId As VisualAnimationProperty, _
+                         ByVal destination As Double, _
+                         ByVal durationMs As Long, _
+                         Optional ByVal easing As VisualAnimationEasing = vaLinear) As cVisualAnimation
     Dim rootVisual As IVisual
     Dim animation As cVisualAnimation, oldAnimation As cVisualAnimation
     Dim Target As IVisual, started As Currency
     Dim i As Long
 
-    If Not mSchedulerReady Then Err.Raise 5, "AnimateVisual", "Scheduler not ready"
-    If Not IsAttachedVisual(visual) Then Err.Raise 5, "AnimateVisual", "Visual is not attached"
+    If Not mSchedulerReady Then Err.Raise 5, "StartVisualAnimation", "Scheduler not ready"
+    If Not IsAttachedVisual(visual) Then Err.Raise 5, "StartVisualAnimation", "Visual is not attached"
     Set rootVisual = Root
-    If visual Is rootVisual Then Err.Raise 5, "AnimateVisual", "Cannot animate the root Canvas"
+    If visual Is rootVisual Then Err.Raise 5, "StartVisualAnimation", "Cannot animate the root Canvas"
     If mAnimationFrequency <= 0 Then
         If QueryPerformanceFrequency(mAnimationFrequency) = 0 Or mAnimationFrequency <= 0 Then
             mAnimationFrequency = 0
-            Err.Raise vbObjectError + 2060, "AnimateVisual", "Performance counter frequency unavailable"
+            Err.Raise vbObjectError + 2060, "StartVisualAnimation", "Performance counter frequency unavailable"
         End If
     End If
     If QueryPerformanceCounter(started) = 0 Then
-        Err.Raise vbObjectError + 2061, "AnimateVisual", "Performance counter unavailable"
+        Err.Raise vbObjectError + 2061, "StartVisualAnimation", "Performance counter unavailable"
     End If
 
     ' Validate the new request before touching existing tracks.
@@ -1090,12 +1090,15 @@ Public Sub AnimateVisual(ByVal visual As IVisual, _
         If Not oldAnimation Is animation Then
             Set Target = oldAnimation.Target
             If Target Is visual Then
-                If oldAnimation.AnimatedProperty = propertyId Then mAnimations.Remove i
+                If oldAnimation.AnimatedProperty = propertyId Then Call RetireAnimation(i, vaReplaced)
             End If
         End If
     Next i
+    ' A no-op is a successful, deferred completion, not a running track.
+    If animation.IsNoOp Then Call QueueAnimationResult(animation, vaCompleted)
+    Set StartVisualAnimation = animation
     Call UpdateFrameTimer
-End Sub
+End Function
 
 ' Stage 8D1 compatibility entry point (now replaces only this Left track).
 Public Sub AnimateCanvasLeft(ByVal canvas As clsWidgetCanvas, _
@@ -1104,9 +1107,81 @@ Public Sub AnimateCanvasLeft(ByVal canvas As clsWidgetCanvas, _
     Call AnimateVisual(canvas, vaLeft, destinationX, durationMs, vaLinear)
 End Sub
 
-Public Sub StopAllAnimations()
-    Set mAnimations = Nothing
+Private Sub QueueAnimationResult(ByVal animation As cVisualAnimation, _
+                                 ByVal outcome As VisualAnimationResult)
+    If animation.Result <> vaRunning Then Exit Sub
+    If mAnimationNotifications Is Nothing Then Set mAnimationNotifications = New Collection
+    mAnimationNotifications.Add animation
+    Call animation.MarkFinished(outcome)
+End Sub
+
+Private Sub RetireAnimation(ByVal index As Long, ByVal outcome As VisualAnimationResult)
+    Dim animation As cVisualAnimation
+    Set animation = mAnimations(index)
+    Call QueueAnimationResult(animation, outcome)
+    mAnimations.Remove index
+End Sub
+
+' Cancel precisely one track using its returned object reference.
+Public Sub CancelAnimation(ByVal animation As cVisualAnimation)
+    Dim item As cVisualAnimation, i As Long
+    If animation Is Nothing Then Exit Sub
+    If mAnimations Is Nothing Then Exit Sub
+    For i = mAnimations.count To 1 Step -1
+        Set item = mAnimations(i)
+        If item Is animation Then
+            Call RetireAnimation(i, vaCancelled)
+            Exit For
+        End If
+    Next i
     Call UpdateFrameTimer
+End Sub
+
+Public Sub StopAllAnimations()
+    Dim i As Long
+    If Not mAnimations Is Nothing Then
+        For i = mAnimations.count To 1 Step -1
+            Call RetireAnimation(i, vaCancelled)
+        Next i
+    End If
+    Call UpdateFrameTimer
+End Sub
+
+' A snapshot prevents event handlers from modifying the collection being
+' dispatched. New results stay queued for a subsequent timer event.
+Private Sub DispatchAnimationNotifications()
+    Dim batch As Collection, animation As cVisualAnimation
+    If NotificationCount() = 0 Then Exit Sub
+    Set batch = mAnimationNotifications
+    Set mAnimationNotifications = New Collection
+    For Each animation In batch
+        If mSchedulerReady Then
+            Call animation.DeliverFinished
+        Else
+            Call animation.DiscardNotification(vaShutdown)
+        End If
+    Next animation
+End Sub
+
+' No application callbacks during native teardown or a failed frame.
+Private Sub DiscardAnimations(ByVal outcome As VisualAnimationResult)
+    Dim animation As cVisualAnimation
+    If Not mAnimations Is Nothing Then
+        For Each animation In mAnimations
+            Call animation.DiscardNotification(outcome)
+        Next animation
+    End If
+    If Not mAnimationNotifications Is Nothing Then
+        For Each animation In mAnimationNotifications
+            Call animation.DiscardNotification(outcome)
+        Next animation
+    End If
+    Set mAnimations = Nothing
+    Set mAnimationNotifications = Nothing
+    Set mDemoPuffScale = Nothing
+    Set mDemoPuffFade = Nothing
+    Set mDemoWatch = Nothing
+    mWatchReturn = False
 End Sub
 
 ' Retain the old global stop entry point; it now stops all tracks.
@@ -1115,19 +1190,21 @@ Public Sub StopCanvasAnimation()
 End Sub
 
 ' Called before a branch is removed or manually dragged.
-Public Sub CancelAnimationForVisual(ByVal visual As IVisual)
+Public Sub CancelAnimationForVisual(ByVal visual As IVisual, _
+                                    Optional ByVal outcome As VisualAnimationResult = vaCancelled)
     Dim animation As cVisualAnimation
     Dim current As IVisual
     Dim i As Long
 
     If visual Is Nothing Then Exit Sub
+    If outcome <> vaCancelled And outcome <> vaDetached Then Err.Raise 5, "CancelAnimationForVisual", "Invalid cancellation outcome"
     If mAnimations Is Nothing Then Exit Sub
     For i = mAnimations.count To 1 Step -1
         Set animation = mAnimations(i)
         Set current = animation.Target
         Do While Not current Is Nothing
             If current Is visual Then
-                mAnimations.Remove i
+                Call RetireAnimation(i, outcome)
                 Exit Do
             End If
             Set current = current.parent
@@ -1153,9 +1230,9 @@ Private Sub AdvanceVisualAnimations()
         Set animation = mAnimations(i)
         Set Target = animation.Target
         If Not IsAttachedVisual(Target) Then
-            mAnimations.Remove i
+            Call RetireAnimation(i, vaDetached)
         ElseIf animation.Advance(counter, mAnimationFrequency, mFramePending) Then
-            mAnimations.Remove i
+            Call RetireAnimation(i, vaCompleted)
         End If
     Next i
 End Sub
@@ -1174,14 +1251,18 @@ Private Sub tmrWidgetFrame_Timer()
         mScheduledFrames = mScheduledFrames + 1#
     End If
 
+    ' The final property values have been applied and any dirty frame presented.
+    ' Application callbacks may now add/cancel tracks or remove visuals safely.
+    Call DispatchAnimationNotifications
+
     mFrameBusy = False
-    Call UpdateFrameTimer
+    If mSchedulerReady Then Call UpdateFrameTimer
     Exit Sub
 
 Frame_Error:
     ' Do not open a modal error dialog from a scheduled frame.
     Debug.Print "Widget frame: " & Err.Number & " - " & Err.Description
-    Set mAnimations = Nothing
+    Call DiscardAnimations(vaFailed)
     mFramePending = False
     mFrameBusy = False
     tmrWidgetFrame.Enabled = False
@@ -1199,6 +1280,7 @@ Public Sub PrintFrameScheduler()
                 "  Pending: "; mFramePending; _
                 "  Animating: "; (AnimationCount() > 0); _
                 "  Active tracks: "; AnimationCount(); _
+                "  Pending results: "; NotificationCount(); _
                 "  Scheduled redraws: "; mScheduledFrames
     If Not mDemoCanvas Is Nothing Then Debug.Print "Demo Left: "; mDemoCanvas.Left
 End Sub
@@ -1242,4 +1324,113 @@ Public Sub AnimateDemoEffects(Optional ByVal durationMs As Long = 3000)
     Call AnimateVisual(mDemoCanvas, vaOpacity, 60, durationMs, vaEaseIn)
     Call AnimateVisual(img, vaRotate, CDbl(img.Rotate) + 360#, durationMs, vaLinear)
     Call RequestWidgetRefresh
+End Sub
+
+
+' Stage 8D3: use two independent tracks, but remove the visual only if
+' BOTH have completed successfully. No extra PNGs are required.
+Public Sub PuffDemoWidget(Optional ByVal durationMs As Long = 1000)
+    Dim destinationScale As Single
+    Dim errNumber As Long, errDescription As String
+    If mDemoCanvas Is Nothing Then Exit Sub
+    If durationMs <= 0 Then Err.Raise 5, "PuffDemoWidget", "Duration must be positive"
+    If Not mDemoPuffScale Is Nothing Or Not mDemoPuffFade Is Nothing Then Exit Sub
+    destinationScale = CSng(CDbl(mDemoCanvas.ScaleSize) * 1.7)
+    On Error GoTo Puff_Error
+    mDemoCanvas.RotationPointX = mDemoCanvas.Width \ 2
+    mDemoCanvas.RotationPointY = mDemoCanvas.Height \ 2
+    Set mDemoPuffScale = StartVisualAnimation(mDemoCanvas, vaScaleSize, destinationScale, durationMs, vaEaseOut)
+    Set mDemoPuffFade = StartVisualAnimation(mDemoCanvas, vaOpacity, 0, durationMs, vaEaseOut)
+    Call RequestWidgetRefresh
+    Exit Sub
+Puff_Error:
+    errNumber = Err.Number
+    errDescription = Err.Description
+    Call CancelAnimation(mDemoPuffScale)
+    Call CancelAnimation(mDemoPuffFade)
+    Set mDemoPuffScale = Nothing
+    Set mDemoPuffFade = Nothing
+    Err.Raise errNumber, "PuffDemoWidget", errDescription
+End Sub
+
+Private Sub mDemoPuffScale_Finished(ByVal Result As VisualAnimationResult, ByVal visual As IVisual)
+    Call HandleDemoPuffFinished(Result, visual)
+End Sub
+
+Private Sub mDemoPuffFade_Finished(ByVal Result As VisualAnimationResult, ByVal visual As IVisual)
+    Call HandleDemoPuffFinished(Result, visual)
+End Sub
+
+Private Sub HandleDemoPuffFinished(ByVal Result As VisualAnimationResult, ByVal visual As IVisual)
+    Dim demo As IVisual
+    Debug.Print "Puff track finished: "; Result
+    If mDemoPuffScale Is Nothing Then Exit Sub
+    If mDemoPuffFade Is Nothing Then Exit Sub
+    If Result <> vaCompleted Then
+        ' If one track is interrupted, stop the other. Keep current values.
+        Call CancelAnimation(mDemoPuffScale)
+        Call CancelAnimation(mDemoPuffFade)
+    Else
+        If mDemoPuffScale.Result = vaRunning Or mDemoPuffFade.Result = vaRunning Then Exit Sub
+        If mDemoPuffScale.Result = vaCompleted And mDemoPuffFade.Result = vaCompleted Then
+            Set demo = mDemoCanvas
+            If Not demo Is Nothing Then
+                If visual Is demo Then
+                    If IsAttachedVisual(demo) Then
+                        ' The completion callback is outside track traversal.
+                        ' Defer the removal redraw to the next frame.
+                        Call RemoveVisual(demo, False)
+                        Call RequestWidgetRefresh
+                        Call PrintVisualCounts
+                    End If
+                End If
+            End If
+        Else
+            Call CancelAnimation(mDemoPuffScale)
+            Call CancelAnimation(mDemoPuffFade)
+        End If
+    End If
+    Set mDemoPuffScale = Nothing
+    Set mDemoPuffFade = Nothing
+End Sub
+
+' Restore a cancelled demo effect, including an almost invisible widget.
+Public Sub RestoreDemoPuff()
+    Call CancelAnimation(mDemoPuffScale)
+    Call CancelAnimation(mDemoPuffFade)
+    Set mDemoPuffScale = Nothing
+    Set mDemoPuffFade = Nothing
+    If mDemoCanvas Is Nothing Then Exit Sub
+    mDemoCanvas.ScaleSize = 1!
+    mDemoCanvas.Opacity = 100
+    Call RequestWidgetRefresh
+End Sub
+
+
+' Observe a single track, optionally chaining a return journey on completion.
+Public Sub WatchDemoLeft(ByVal destinationX As Long, _
+                         Optional ByVal durationMs As Long = 2000, _
+                         Optional ByVal returnToStart As Boolean = False)
+    If mDemoCanvas Is Nothing Then Exit Sub
+    If Not mDemoWatch Is Nothing Then Err.Raise 5, "WatchDemoLeft", "A watched track is awaiting its result"
+    mWatchStart = mDemoCanvas.Left
+    mWatchDuration = durationMs
+    mWatchReturn = returnToStart
+    Set mDemoWatch = StartVisualAnimation(mDemoCanvas, vaLeft, destinationX, durationMs, vaEaseInOut)
+End Sub
+
+Public Sub CancelWatchedDemoAnimation()
+    Call CancelAnimation(mDemoWatch)
+End Sub
+
+Private Sub mDemoWatch_Finished(ByVal Result As VisualAnimationResult, ByVal visual As IVisual)
+    Dim shouldReturn As Boolean
+    shouldReturn = mWatchReturn
+    mWatchReturn = False
+    Debug.Print "Watched Left result: "; Result
+    Set mDemoWatch = Nothing
+    If Result <> vaCompleted Or Not shouldReturn Then Exit Sub
+    If Not IsAttachedVisual(visual) Then Exit Sub
+    ' This creates a new track from within the completed track's event.
+    Set mDemoWatch = StartVisualAnimation(visual, vaLeft, mWatchStart, mWatchDuration, vaEaseInOut)
 End Sub
