@@ -294,7 +294,8 @@ End Function
 ' Purpose   : Calls UpdateLayeredWindow with previously created GDI bitmap
 '---------------------------------------------------------------------------------------
 '
-Public Sub updateScreenUsingGDIPBitmap()
+Public Sub updateScreenUsingGDIPBitmap(Optional ByVal raiseOnError As Boolean = False)
+    Dim lastError As Long
     
     On Error GoTo updateScreenUsingGDIPBitmap_Error
 
@@ -304,7 +305,10 @@ Public Sub updateScreenUsingGDIPBitmap()
     ' If the current position is not changing, pptDst can be NULL. It is null.
             
     'Update the specified window handle (hwnd) with a handle to our bitmap (dc) passing all the required characteristics
-    Call UpdateLayeredWindow(hVBFormHwnd, thisHDC, ByVal 0&, windowSize, dcMemory, apiPoint, 0, VarPtr(funcBlend32bpp), ULW_ALPHA)   '*  in SD called whenever a draw is required
+    If UpdateLayeredWindow(hVBFormHwnd, thisHDC, ByVal 0&, windowSize, dcMemory, apiPoint, 0, VarPtr(funcBlend32bpp), ULW_ALPHA) = 0 Then
+        lastError = Err.LastDllError
+        Err.Raise vbObjectError + 2063, "updateScreenUsingGDIPBitmap", "UpdateLayeredWindow failed: " & lastError
+    End If
 
     ' releases memory for GDI handles
     'Call SelectObject(dcMemory, hOldBmp)
@@ -317,6 +321,7 @@ Public Sub updateScreenUsingGDIPBitmap()
     Exit Sub
 
 updateScreenUsingGDIPBitmap_Error:
+    If raiseOnError Then Err.Raise Err.Number, Err.Source, Err.Description
 
      MsgBox "Error " & Err.Number & " (" & Err.Description & ") in procedure updateScreenUsingGDIPBitmap of Form frmMain"
 
@@ -715,7 +720,7 @@ End Sub
 ' Stage 5: redraw the complete visual tree on the existing drawing surface.
 ' The host owns the Graphics object; children merely borrow it during rendering.
 '---------------------------------------------------------------------------------------
-Public Sub RedrawWidgets()
+Public Sub RedrawWidgets(Optional ByVal raiseOnError As Boolean = False)
     Dim status As Long
     On Error GoTo RedrawWidgets_Error
 
@@ -731,10 +736,11 @@ Public Sub RedrawWidgets()
     ' FlushIntentionSync = 1: complete GDI+ drawing before presenting the DIB.
     status = GdipFlush(gpSceneGraphics, 1&)
     If status <> 0 Then Err.Raise vbObjectError + 2021, , "GdipFlush: " & status
-    Call updateScreenUsingGDIPBitmap
+    Call updateScreenUsingGDIPBitmap(raiseOnError)
     Exit Sub
 
 RedrawWidgets_Error:
+    If raiseOnError Then Err.Raise Err.Number, Err.Source, Err.Description
     MsgBox "Error " & Err.Number & " (" & Err.Description & ") in RedrawWidgets of modMain"
 End Sub
 

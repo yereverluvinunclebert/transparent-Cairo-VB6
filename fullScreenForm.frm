@@ -11,6 +11,12 @@ Begin VB.Form fullScreenForm
    ScaleHeight     =   209
    ScaleMode       =   3  'Pixel
    ScaleWidth      =   312
+   Begin VB.Timer tmrWidgetFrame 
+      Enabled         =   0   'False
+      Interval        =   16
+      Left            =   3540
+      Top             =   2220
+   End
    Begin VB.Label lblForm 
       Caption         =   "This form is made invisible at runtime and unused except for timers"
       Height          =   735
@@ -97,6 +103,23 @@ Private mGaugeCanvas As clsWidgetCanvas
 Private mDemoCanvas As clsWidgetCanvas
 Private mNextEventIndex As Long
 Private Const GAUGE_CANVAS_NAME As String = "CPU gauge"
+
+' Stage 8D1: one UI-thread frame scheduler and one linear Canvas animation.
+' Currency provides an eight-byte buffer for the Win32 LARGE_INTEGER outputs.
+' Its fixed-point scaling cancels when the counter difference is divided by frequency.
+Private Declare Function QueryPerformanceCounter Lib "kernel32" (ByRef counter As Currency) As Long
+Private Declare Function QueryPerformanceFrequency Lib "kernel32" (ByRef frequency As Currency) As Long
+
+Private mSchedulerReady As Boolean
+Private mFramePending As Boolean
+Private mFrameBusy As Boolean
+Private mScheduledFrames As Double
+Private mAnimationCanvas As clsWidgetCanvas
+Private mAnimationStart As Currency
+Private mAnimationFrequency As Currency
+Private mAnimationDurationMs As Long
+Private mAnimationFromX As Long
+Private mAnimationToX As Long
 
 
 '---------------------------------------------------------------------------------------
@@ -187,16 +210,24 @@ Public Sub vbFormSetup()
     
     ' Render the complete visual tree and present the finished bitmap once.
     Call RedrawWidgets
+    mScheduledFrames = 0
+    mSchedulerReady = True
+    
+    Call fullScreenForm.CreateDemoWidget
+    Call fullScreenForm.AnimateDemoCanvas(450, 2000)
+    
+    Call fullScreenForm.ScaleDemoCanvas(0.75)
+
+Call fullScreenForm.RotateDemoCanvas(30)
+
+Call fullScreenForm.RotateDemoImage(-45)
+
+Call fullScreenForm.AnimateDemoCanvas(450, 3000)
+
+Call fullScreenForm.PrintFrameScheduler
     
     ' now we paint the image using Cairo, (unfinished) Cairo HAS to load from file as the process to get Cairo to load from a collection is rather tricky using VB6 (Cairo requires a callback as input)
     'Call drawAlphaPngCairo(GetDC(0&), hVBFormHwnd, App.Path & "\player.png", 50, 350)
-    
-Call fullScreenForm.RemoveDemoWidget
-Call fullScreenForm.CreateDemoWidget
-
-Call fullScreenForm.ScaleDemoCanvas(0.5)
-
-Call fullScreenForm.PrintDemoHost(20, 30)
 
     On Error GoTo 0
     Exit Sub
@@ -271,6 +302,12 @@ End Sub
 Public Sub ReleaseVisuals()
     Dim eventHost As cImageEventHost
     Dim child As IVisual
+
+    ' Stop all scheduled work before detaching objects or releasing native resources.
+    mSchedulerReady = False
+    tmrWidgetFrame.Enabled = False
+    mFramePending = False
+    Set mAnimationCanvas = Nothing
 
     ' Stop dispatching mouse messages before releasing visual references.
     If gPrevWndProc <> 0 Then
@@ -612,6 +649,7 @@ End Sub
 ' Stage 5: move the logical gauge without modifying any individual image offsets.
 Public Sub MoveGauge(ByVal x As Long, ByVal y As Long)
     If mGaugeCanvas Is Nothing Then Exit Sub
+    Call CancelAnimationForVisual(mGaugeCanvas)
     mGaugeCanvas.Left = x
     mGaugeCanvas.Top = y
     Call RedrawWidgets
@@ -751,6 +789,7 @@ Public Sub RemoveVisual(ByVal visual As IVisual, _
     If visual Is rootVisual Then Err.Raise 5, "RemoveVisual", "Cannot remove the root canvas"
 
     ' Stop capture before detaching the target or any of its descendants.
+    Call CancelAnimationForVisual(visual)
     Call CancelCaptureForVisual(visual)
     Call DestroyVisual(visual)
     If thisRefresh Then Call RedrawWidgets
@@ -973,4 +1012,150 @@ End Sub
 Public Sub ScaleGauge(ByVal factor As Single, _
                       Optional ByVal useCentre As Boolean = True)
     Call ScaleCanvas(mGaugeCanvas, factor, useCentre)
+End Sub
+
+
+' Stage 8D1: request a redraw without rendering immediately. Multiple requests
+' before the next timer event are represented by a single dirty flag.
+Public Sub RequestWidgetRefresh()
+    If Not mSchedulerReady Then Exit Sub
+    mFramePending = True
+    Call UpdateFrameTimer
+End Sub
+
+Private Sub UpdateFrameTimer()
+    Dim needed As Boolean
+    needed = mSchedulerReady And (mFramePending Or Not (mAnimationCanvas Is Nothing))
+    If tmrWidgetFrame.Enabled <> needed Then tmrWidgetFrame.Enabled = needed
+End Sub
+
+' Animate a single Canvas.Left in parent-local pixels. A new animation replaces
+' the previous one, starting from the target's current logical position.
+' Call on the UI thread, outside active rendering and subclass callbacks.
+Public Sub AnimateCanvasLeft(ByVal canvas As clsWidgetCanvas, _
+                             ByVal destinationX As Long, _
+                             ByVal durationMs As Long)
+    Dim frequency As Currency, started As Currency
+
+    If Not mSchedulerReady Then Err.Raise 5, "AnimateCanvasLeft", "Scheduler not ready"
+    If Not IsAttachedVisual(canvas) Then Err.Raise 5, "AnimateCanvasLeft", "Canvas is not attached"
+    If canvas Is Root Then Err.Raise 5, "AnimateCanvasLeft", "Cannot animate the root Canvas"
+    If durationMs <= 0 Then Err.Raise 5, "AnimateCanvasLeft", "Duration must be positive"
+
+    If QueryPerformanceFrequency(frequency) = 0 Or frequency <= 0 Then
+        Err.Raise vbObjectError + 2060, "AnimateCanvasLeft", "Performance counter frequency unavailable"
+    End If
+    If QueryPerformanceCounter(started) = 0 Then
+        Err.Raise vbObjectError + 2061, "AnimateCanvasLeft", "Performance counter unavailable"
+    End If
+
+    Call StopCanvasAnimation
+    If canvas.Left = destinationX Then Exit Sub
+    Call CancelCaptureForVisual(canvas)
+
+    mAnimationStart = started
+    mAnimationFrequency = frequency
+    mAnimationDurationMs = durationMs
+    mAnimationFromX = canvas.Left
+    mAnimationToX = destinationX
+    Set mAnimationCanvas = canvas
+    Call UpdateFrameTimer
+End Sub
+
+' Minimal cancellation for the single-animation implementation. Preserve
+' the last applied position and any outstanding refresh request.
+Public Sub StopCanvasAnimation()
+    Set mAnimationCanvas = Nothing
+    Call UpdateFrameTimer
+End Sub
+
+' Called before a branch is removed or manually dragged. No detached target
+' is retained by the scheduler; unrelated branches can keep animating.
+Public Sub CancelAnimationForVisual(ByVal visual As IVisual)
+    Dim current As IVisual
+
+    If visual Is Nothing Then Exit Sub
+    Set current = mAnimationCanvas
+    Do While Not current Is Nothing
+        If current Is visual Then
+            Call StopCanvasAnimation
+            Exit Sub
+        End If
+        Set current = current.parent
+    Loop
+End Sub
+
+Private Sub AdvanceCanvasAnimation()
+    Dim counter As Currency
+    Dim elapsedMs As Double, progress As Double
+    Dim newX As Long
+
+    If mAnimationCanvas Is Nothing Then Exit Sub
+    If Not IsAttachedVisual(mAnimationCanvas) Then
+        Set mAnimationCanvas = Nothing
+        Exit Sub
+    End If
+    If QueryPerformanceCounter(counter) = 0 Then
+        Err.Raise vbObjectError + 2062, "AdvanceCanvasAnimation", "Performance counter unavailable"
+    End If
+
+    elapsedMs = CDbl(counter - mAnimationStart) / CDbl(mAnimationFrequency) * 1000#
+    progress = elapsedMs / CDbl(mAnimationDurationMs)
+
+    If progress >= 1# Then
+        ' Assign the exact destination, even if a timer event was delayed.
+        newX = mAnimationToX
+    Else
+        If progress < 0# Then progress = 0#
+        newX = CLng(CDbl(mAnimationFromX) + _
+                    (CDbl(mAnimationToX) - CDbl(mAnimationFromX)) * progress)
+    End If
+
+    If newX <> mAnimationCanvas.Left Then
+        mAnimationCanvas.Left = newX
+        mFramePending = True
+    End If
+    If progress >= 1# Then Set mAnimationCanvas = Nothing
+End Sub
+
+Private Sub tmrWidgetFrame_Timer()
+    If Not mSchedulerReady Or mFrameBusy Then Exit Sub
+    On Error GoTo Frame_Error
+    mFrameBusy = True
+
+    Call AdvanceCanvasAnimation
+
+    If mFramePending Then
+        ' Clear the flag before rendering so a new request is not lost.
+        mFramePending = False
+        Call RedrawWidgets(True)
+        mScheduledFrames = mScheduledFrames + 1#
+    End If
+
+    mFrameBusy = False
+    Call UpdateFrameTimer
+    Exit Sub
+
+Frame_Error:
+    ' Do not open a modal error dialog from a scheduled frame.
+    Debug.Print "Widget frame: " & Err.Number & " - " & Err.Description
+    Set mAnimationCanvas = Nothing
+    mFramePending = False
+    mFrameBusy = False
+    tmrWidgetFrame.Enabled = False
+End Sub
+
+' Diagnostics: use the existing demo Canvas and no additional images.
+Public Sub AnimateDemoCanvas(ByVal destinationX As Long, _
+                             Optional ByVal durationMs As Long = 2000)
+    If mDemoCanvas Is Nothing Then Exit Sub
+    Call AnimateCanvasLeft(mDemoCanvas, destinationX, durationMs)
+End Sub
+
+Public Sub PrintFrameScheduler()
+    Debug.Print "Timer enabled: "; tmrWidgetFrame.Enabled; _
+                "  Pending: "; mFramePending; _
+                "  Animating: "; Not (mAnimationCanvas Is Nothing); _
+                "  Scheduled redraws: "; mScheduledFrames
+    If Not mDemoCanvas Is Nothing Then Debug.Print "Demo Left: "; mDemoCanvas.Left
 End Sub

@@ -105,7 +105,7 @@ Private Sub UpdateCanvasDrag(ByVal x As Long, ByVal y As Long)
     If newX = mDragCanvas.Left And newY = mDragCanvas.Top Then Exit Sub
     mDragCanvas.Left = newX
     mDragCanvas.Top = newY
-    Call RedrawWidgets
+    Call fullScreenForm.RequestWidgetRefresh
 End Sub
 
 ' Release only capture belonging to our window. Clear the reference first,
@@ -176,6 +176,8 @@ Public Function SubclassProc(ByVal hwnd As Long, ByVal Msg As Long, _
                         If (shift And 1) <> 0 Then
                             Set mDragCanvas = FindDragCanvas(visual)
                             If Not mDragCanvas Is Nothing Then
+                                ' Manual dragging takes precedence over animation of this branch.
+                                Call fullScreenForm.CancelAnimationForVisual(mDragCanvas)
                                 Call BeginCanvasDrag(x, y)
                                 Call SetCapture(hwnd)
                                 If GetCapture() <> hwnd Then Call ClearDragState
