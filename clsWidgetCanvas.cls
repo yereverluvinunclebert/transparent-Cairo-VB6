@@ -26,7 +26,6 @@ Implements IVisual
 Private m_Base As clsVisualBase
 Private m_Name As String
 Private m_Tooltip As String
-Private m_ScaleSize As Single
 Private m_Locked As Long
 Private m_Draggable As Boolean
 Private m_Children As Collection
@@ -37,7 +36,6 @@ Public Event MouseUp(Button As Integer, Shift As Integer, x As Single, y As Sing
 Private Sub Class_Initialize()
     Set m_Base = New clsVisualBase
     Set m_Children = New Collection
-    m_ScaleSize = 1
 End Sub
 
 Public Property Get x() As Long
@@ -129,11 +127,11 @@ Public Property Let Tooltip(ByVal Value As String)
 End Property
 
 Public Property Get ScaleSize() As Single
-    ScaleSize = m_ScaleSize
+    ScaleSize = m_Base.ScaleSize
 End Property
 
 Public Property Let ScaleSize(ByVal Value As Single)
-    m_ScaleSize = Value
+    m_Base.ScaleSize = Value
 End Property
 
 Public Property Get Rotate() As Single

@@ -33,7 +33,6 @@ Private m_Base As clsVisualBase
 Private mIndex As Integer
 Private mName As String
 
-Private mScaleSize As Single
 Private mTooltip As String
 Private mBitmap As Long
 
@@ -67,7 +66,6 @@ Private Sub Class_Initialize()
      Set m_Base = New clsVisualBase
      mIndex = 0
      mName = vbNullString
-     mScaleSize = 1
      mTooltip = vbNullString
      mBitmap = 0
 
@@ -552,16 +550,7 @@ End Property
 '---------------------------------------------------------------------------------------
 '
 Public Property Get ScaleSize() As Single
-   On Error GoTo ScaleSizeGet_Error
-
-   ScaleSize = mScaleSize
-
-   On Error GoTo 0
-   Exit Property
-
-ScaleSizeGet_Error:
-
-    MsgBox "Error " & Err.Number & " (" & Err.Description & ") in Property ScaleSize of Class Module cImageGDIP"
+   ScaleSize = m_Base.ScaleSize
 End Property
 '---------------------------------------------------------------------------------------
 ' Property  : ScaleSize
@@ -571,18 +560,7 @@ End Property
 '---------------------------------------------------------------------------------------
 '
 Public Property Let ScaleSize(ByVal newValue As Single)
-   On Error GoTo ScaleSizeLet_Error
-
-    If mScaleSize <> newValue Then mScaleSize = newValue Else Exit Property
-    
-
-
-   On Error GoTo 0
-   Exit Property
-
-ScaleSizeLet_Error:
-
-    MsgBox "Error " & Err.Number & " (" & Err.Description & ") in Property ScaleSize of Class Module cImageGDIP"
+   m_Base.ScaleSize = newValue
 End Property
 
 
@@ -932,8 +910,8 @@ Public Function HitTest(ByVal x As Long, ByVal y As Long) As Boolean
     If Not m_Base.EffectiveEnabled Then Exit Function
     If m_Base.EffectiveOpacity <= 0 Then Exit Function
     
-    ' Invert rotation before testing the unrotated local bounds.
-    ' A rotated image may extend beyond its original rectangle.
+    ' Invert the complete transform before testing the original local bounds.
+    ' A transformed image may extend beyond its original rectangle.
     If mBitmap = 0 Then Exit Function
     Call HostToLocal(x, y, lx, ly)
     If lx < 0 Or ly < 0 Then Exit Function

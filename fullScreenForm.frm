@@ -194,9 +194,9 @@ Public Sub vbFormSetup()
 Call fullScreenForm.RemoveDemoWidget
 Call fullScreenForm.CreateDemoWidget
 
-Call fullScreenForm.CreateNestedDemoWidget
+Call fullScreenForm.ScaleDemoCanvas(0.5)
 
-Call fullScreenForm.RotateDemoCanvas(90)
+Call fullScreenForm.PrintDemoHost(20, 30)
 
     On Error GoTo 0
     Exit Sub
@@ -924,4 +924,53 @@ CreateNestedDemoWidget_Error:
     errDescription = Err.Description
     If Not canvas Is Nothing Then Call RemoveVisual(canvas)
     Err.Raise errNumber, "CreateNestedDemoWidget", errDescription
+End Sub
+
+' Stage 8C3: ScaleSize is a multiplier, not a percentage.
+' These diagnostics preserve the current rotation angle and use a shared pivot.
+Public Sub ScaleDemoImage(ByVal factor As Single, _
+                          Optional ByVal useCentre As Boolean = True)
+    Dim child As IVisual, img As cImageGDIP
+
+    If mDemoCanvas Is Nothing Then Exit Sub
+    If mDemoCanvas.ChildCount = 0 Then Exit Sub
+    Set child = mDemoCanvas.GetChild(1)
+    If Not TypeOf child Is cImageGDIP Then Exit Sub
+    Set img = child
+
+    ' Validate the scale before changing the pivot.
+    img.ScaleSize = factor
+    If useCentre Then
+        img.RotationPointX = img.Width \ 2
+        img.RotationPointY = img.Height \ 2
+    Else
+        img.RotationPointX = 0
+        img.RotationPointY = 0
+    End If
+    Call RedrawWidgets
+End Sub
+
+Private Sub ScaleCanvas(ByVal canvas As clsWidgetCanvas, _
+                        ByVal factor As Single, ByVal useCentre As Boolean)
+    If canvas Is Nothing Then Exit Sub
+
+    canvas.ScaleSize = factor
+    If useCentre Then
+        canvas.RotationPointX = canvas.Width \ 2
+        canvas.RotationPointY = canvas.Height \ 2
+    Else
+        canvas.RotationPointX = 0
+        canvas.RotationPointY = 0
+    End If
+    Call RedrawWidgets
+End Sub
+
+Public Sub ScaleDemoCanvas(ByVal factor As Single, _
+                           Optional ByVal useCentre As Boolean = True)
+    Call ScaleCanvas(mDemoCanvas, factor, useCentre)
+End Sub
+
+Public Sub ScaleGauge(ByVal factor As Single, _
+                      Optional ByVal useCentre As Boolean = True)
+    Call ScaleCanvas(mGaugeCanvas, factor, useCentre)
 End Sub

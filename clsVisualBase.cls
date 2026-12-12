@@ -29,7 +29,8 @@ Private m_Visible As Boolean
 Private m_Enabled As Boolean
 Private m_Opacity As Long
 
-' Shared rotation state for both images and Canvases.
+' Shared rotation and scaling state for both images and Canvases.
+Private m_ScaleSize As Single
 Private m_Rotate As Single
 Private m_RotationPointX As Long
 Private m_RotationPointY As Long
@@ -41,6 +42,7 @@ Private Sub Class_Initialize()
     m_Enabled = True
     m_Opacity = 100
     m_Cosine = 1#
+    m_ScaleSize = 1!
 End Sub
 
 Public Property Get x() As Long
@@ -174,13 +176,29 @@ Public Property Let RotationPointY(ByVal Value As Long)
     m_RotationPointY = Value
 End Property
 
-' Apply this visual's rotation and translation, then its ancestors'.
+' Stage 8C3: uniform positive scaling around the existing rotation pivot.
+' ScaleSize is a multiplier: 1 = normal size, 0.5 = half, 2 = double.
+Public Property Get ScaleSize() As Single
+    ScaleSize = m_ScaleSize
+End Property
+
+Public Property Let ScaleSize(ByVal Value As Single)
+    ' A zero scale has no inverse. Negative scales are not supported yet.
+    If Value <= 0! Then Err.Raise 5, "clsVisualBase.ScaleSize", "ScaleSize must be greater than zero"
+    m_ScaleSize = Value
+End Property
+
+' Apply scale and rotation about the pivot, then translation and ancestors.
 Public Sub LocalToHost(ByRef px As Double, ByRef py As Double)
     Dim dx As Double, dy As Double
 
-    If m_Cosine <> 1# Or m_Sine <> 0# Then
+    If m_ScaleSize <> 1! Or m_Cosine <> 1# Or m_Sine <> 0# Then
         dx = px - m_RotationPointX
         dy = py - m_RotationPointY
+        If m_ScaleSize <> 1! Then
+            dx = dx * m_ScaleSize
+            dy = dy * m_ScaleSize
+        End If
         px = m_RotationPointX + m_Cosine * dx - m_Sine * dy
         py = m_RotationPointY + m_Sine * dx + m_Cosine * dy
     End If
@@ -191,7 +209,7 @@ Public Sub LocalToHost(ByRef px As Double, ByRef py As Double)
     If Not m_Parent Is Nothing Then Call m_Parent.LocalToHost(px, py)
 End Sub
 
-' Inverse: undo the ancestors first, then this visual's translation and rotation.
+' Inverse: undo ancestors, translation, rotation and finally scale.
 Public Sub HostToLocal(ByRef px As Double, ByRef py As Double)
     Dim dx As Double, dy As Double
 
@@ -200,10 +218,10 @@ Public Sub HostToLocal(ByRef px As Double, ByRef py As Double)
     px = px - m_x
     py = py - m_y
 
-    If m_Cosine <> 1# Or m_Sine <> 0# Then
+    If m_ScaleSize <> 1! Or m_Cosine <> 1# Or m_Sine <> 0# Then
         dx = px - m_RotationPointX
         dy = py - m_RotationPointY
-        px = m_RotationPointX + m_Cosine * dx + m_Sine * dy
-        py = m_RotationPointY - m_Sine * dx + m_Cosine * dy
+        px = m_RotationPointX + (m_Cosine * dx + m_Sine * dy) / m_ScaleSize
+        py = m_RotationPointY + (-m_Sine * dx + m_Cosine * dy) / m_ScaleSize
     End If
 End Sub
